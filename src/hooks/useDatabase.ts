@@ -940,11 +940,28 @@ export const useCustomerPayments = (customerId?: string, companyId?: string) => 
   });
 };
 
+/**
+ * Refresh the PostgREST schema cache so that newly added columns/functions are recognized.
+ * Resolves "could not find ... column of ... in the schema cache" errors.
+ */
+async function refreshSchemaCache() {
+  try {
+    await supabase.rpc('exec_sql', { sql: "NOTIFY pgrst, 'reload schema';" } as any);
+    console.log('Schema cache refreshed');
+  } catch (_) {
+    // exec_sql may not be installed; schema cache refresh is best-effort
+    console.warn('Could not refresh schema cache via exec_sql. Run NOTIFY pgrst, \'reload schema\' manually in Supabase SQL Editor.');
+  }
+}
+
 export const useCreatePayment = () => {
   const queryClient = useQueryClient();
 
   return useMutation({
     mutationFn: async (paymentData: Omit<Payment, 'id' | 'created_at' | 'updated_at'> & { invoice_id: string; points_to_redeem?: number }) => {
+      // Ensure PostgREST schema cache is up to date before processing payment
+      await refreshSchemaCache();
+
       // Points redemption must use the atomic database function so payment, redemption, and invoice balances commit together.
       if ((paymentData.points_to_redeem || 0) > 0) {
         const { points_to_redeem, ...payment } = paymentData;
@@ -964,10 +981,16 @@ export const useCreatePayment = () => {
           if (error.code === '42883' || error.message?.includes('does not exist')) {
             throw new Error('Payment loyalty migration is not installed. Run the supplied SQL migration first.');
           }
-          throw error;
+          // Fall through to manual payment recording — points_to_redeem is not a column on the payments table
+          // and will be stripped in the manual fallback path below.
+          console.warn('Loyalty points RPC failed, recording payment without loyalty points:', error?.message);
+        } else if (!data?.success) {
+          throw new Error(data?.error || 'Could not apply loyalty points');
+        } else {
+          return data;
         }
-        if (!data?.success) throw new Error(data?.error || 'Could not apply loyalty points');
-        return data;
+        // Loyalty RPC failed or returned unsuccessful — fall through to manual fallback below.
+        // points_to_redeem will be stripped before inserting into the payments table.
       }
 
       // Precondition: ensure required enum exists
@@ -1051,7 +1074,8 @@ export const useCreatePayment = () => {
         console.warn('Database function not found, using fallback method');
 
         // Fallback: Manual payment recording with invoice updates
-        const { invoice_id, ...paymentFields } = paymentData;
+        // Strip points_to_redeem — it's not a column on the payments table (loyalty points are tracked in loyalty_redemptions/loyalty_point_transactions)
+        const { invoice_id, points_to_redeem, ...paymentFields } = paymentData;
 
         // 1. Insert payment
         const { data: paymentResult, error: paymentError } = await supabase
@@ -1150,7 +1174,8 @@ export const useCreatePayment = () => {
 
       // If any RPC error, fall back to manual flow
       if (error) {
-        const { invoice_id, ...paymentFields } = paymentData;
+        // Strip points_to_redeem — it's not a column on the payments table (loyalty points are tracked in loyalty_redemptions/loyalty_point_transactions)
+        const { invoice_id, points_to_redeem, ...paymentFields } = paymentData;
 
         const { data: paymentResult, error: paymentError } = await supabase
           .from('payments')
@@ -1217,7 +1242,8 @@ export const useCreatePayment = () => {
         const msg = (data?.error || '').toLowerCase();
         // Fall back to manual method for enum/CASE/type issues
         if (msg.includes('document_status') || msg.includes('case types') || msg.includes('cannot be matched') || (msg.includes('enum') && msg.includes('does not exist'))) {
-          const { invoice_id, ...paymentFields } = paymentData;
+          // Strip points_to_redeem — it's not a column on the payments table (loyalty points are tracked in loyalty_redemptions/loyalty_point_transactions)
+          const { invoice_id, points_to_redeem, ...paymentFields } = paymentData;
 
           const { data: paymentResult, error: paymentError } = await supabase
             .from('payments')

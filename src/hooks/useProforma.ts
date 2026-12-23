@@ -89,12 +89,13 @@ export const useProformas = (companyId?: string) => {
         throw error;
       }
 
-      // Map product names to items for compatibility
+      // Map product names to items for compatibility.
+      // Preserve any stored product_name; only fall back to the product relation.
       const proformasWithProductNames = data?.map(proforma => ({
         ...proforma,
         proforma_items: proforma.proforma_items?.map(item => ({
           ...item,
-          product_name: item.products?.name || ''
+          product_name: item.product_name || item.products?.name || item.description || ''
         }))
       }));
 

@@ -113,28 +113,26 @@ export function CreateQuotationModal({ open, onOpenChange, onSuccess }: CreateQu
     })));
   };
 
+  // Rate convention: USD->KES locked rate (1 USD = X KES), same as invoices.
+  // Display USD = KES / rate, so switching currency scales items by prevRate / newRate.
   const handleCurrencyChange = async (newCurrency: 'KES' | 'USD') => {
     try {
       if (newCurrency === currencyCode) return;
       let newRate = 1;
       if (newCurrency === 'USD') {
-        if (items.length > 0) {
-          // Fetch exchange rate only if there are items to convert
-          toast.info('Fetching KES→USD rate...');
-          newRate = await getExchangeRate('KES', 'USD', quotationDate);
-          if (!newRate || newRate <= 0) throw new Error('Invalid rate');
-          toast.success(`Rate locked: 1 KES = ${newRate.toFixed(6)} USD`);
-          const factor = newRate / previousRateRef.current;
-          convertItemsByFactor(factor);
-        }
-        // If no items, newRate stays at 1 (placeholder rate until items are added)
+        // Always lock a real rate (even with no items yet) so later items
+        // price correctly and the stored rate is never a placeholder.
+        toast.info('Fetching USD/KES exchange rate...');
+        newRate = await getExchangeRate('USD', 'KES', quotationDate);
+        if (!newRate || newRate <= 0) throw new Error('Invalid rate');
+        toast.success(`Rate locked: 1 USD = ${newRate.toFixed(2)} KES`);
       } else if (newCurrency === 'KES') {
-        // Switching back to KES: always convert items back
+        // Switching back to KES: convert items back with the locked rate
         newRate = 1;
-        if (items.length > 0) {
-          const factor = newRate / previousRateRef.current;
-          convertItemsByFactor(factor);
-        }
+      }
+      if (items.length > 0) {
+        const factor = previousRateRef.current / newRate;
+        convertItemsByFactor(factor);
       }
       previousRateRef.current = newRate;
       setExchangeRate(newRate);
@@ -148,13 +146,17 @@ export function CreateQuotationModal({ open, onOpenChange, onSuccess }: CreateQu
   const fetchAndSetRate = async () => {
     try {
       toast.info('Fetching exchange rate...');
-      const rate = await getExchangeRate('KES', currencyCode, quotationDate);
+      const rate = currencyCode === 'USD'
+        ? await getExchangeRate('USD', 'KES', quotationDate)
+        : 1;
       if (!rate || rate <= 0) throw new Error('Invalid exchange rate');
-      const factor = rate / exchangeRate;
+      const factor = exchangeRate / rate;
       convertItemsByFactor(factor);
       previousRateRef.current = rate;
       setExchangeRate(rate);
-      toast.success(`Rate updated: 1 KES = ${rate.toFixed(6)} ${currencyCode}`);
+      toast.success(currencyCode === 'USD'
+        ? `Rate updated: 1 USD = ${rate.toFixed(2)} KES`
+        : 'Currency set to KES (no conversion needed)');
     } catch (e: any) {
       console.error('Failed to fetch rate:', e);
       toast.error(e?.message || 'Failed to fetch exchange rate');
@@ -398,15 +400,26 @@ export function CreateQuotationModal({ open, onOpenChange, onSuccess }: CreateQu
         return;
       }
 
-      // Lock exchange rate at creation time
+      // Lock exchange rate at creation time (USD->KES, same convention as invoices).
+      // Never store a placeholder rate of 1 on a USD quotation: without a real
+      // rate the quotation->invoice converter cannot derive KES totals.
       let effectiveRate = 1;
       if (currencyCode === 'USD') {
-        if (exchangeRate !== 1 && Number.isFinite(exchangeRate) && exchangeRate > 0) {
-          // If items were converted from KES to USD, use that locked rate
-          effectiveRate = exchangeRate;
-        } else {
-          // If created directly in USD (no conversion from KES), use rate of 1
-          effectiveRate = 1;
+        effectiveRate = exchangeRate;
+        if (!Number.isFinite(effectiveRate) || effectiveRate <= 1) {
+          toast.info('Fetching exchange rate for quotation date...');
+          effectiveRate = await getExchangeRate('USD', 'KES', quotationDate);
+          if (!effectiveRate || effectiveRate <= 0) {
+            throw new Error('Unable to fetch exchange rate for the selected date');
+          }
+          // Items were priced as KES while the rate was unresolved: convert them
+          // to USD display now so stored totals are true display amounts.
+          itemsToSubmit = itemsToSubmit.map(item => {
+            const unitPrice = parseFloat((item.unit_price / effectiveRate).toFixed(4));
+            return { ...item, unit_price: unitPrice, line_total: calculateItemTotal(item.quantity, unitPrice, item.vat_percentage, item.vat_inclusive) };
+          });
+          previousRateRef.current = effectiveRate;
+          setExchangeRate(effectiveRate);
         }
       }
 

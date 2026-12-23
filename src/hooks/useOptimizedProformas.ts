@@ -33,6 +33,12 @@ export interface OptimizedProforma {
     proforma_id?: string;
     product_id: string;
     product_name?: string;
+    products?: {
+      id?: string;
+      name?: string;
+      product_code?: string;
+      unit_of_measure?: string;
+    };
     description: string;
     quantity: number;
     unit_price: number;
@@ -145,7 +151,7 @@ export const useOptimizedProformas = (
       const { data: proformaItems } = await supabase
         .from('proforma_items')
         .select(
-          `id, proforma_id, product_id, description, quantity, unit_price, discount_percentage, discount_amount, tax_percentage, tax_amount, tax_inclusive, line_total`
+          `id, proforma_id, product_id, product_name, description, quantity, unit_price, discount_percentage, discount_amount, tax_percentage, tax_amount, tax_inclusive, line_total, products(id, name, product_code, unit_of_measure)`
         )
         .in('proforma_id', proformas.map((p) => p.id));
 
@@ -160,7 +166,14 @@ export const useOptimizedProformas = (
         if (!itemsMap.has(item.proforma_id)) {
           itemsMap.set(item.proforma_id, []);
         }
-        itemsMap.get(item.proforma_id).push(item);
+        // Preserve the stored product name; fall back to the product relation,
+        // then the description so PDFs/print never show "Item N" placeholders.
+        const resolvedName =
+          (typeof item.product_name === 'string' ? item.product_name.trim() : '') ||
+          (item.products?.name ? String(item.products.name).trim() : '') ||
+          (item.description ? String(item.description).trim() : '') ||
+          '';
+        itemsMap.get(item.proforma_id).push({ ...item, product_name: resolvedName });
       });
 
       // Combine data

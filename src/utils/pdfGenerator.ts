@@ -110,6 +110,7 @@ const resolveLineItemName = (item: any, index: number): string => {
     toTrimmedString(item?.product_name),
     toTrimmedString(item?.products?.name),
     toTrimmedString(item?.product_code ?? item?.products?.product_code),
+    toTrimmedString(item?.description),
   ];
 
   for (const candidate of candidates) {
@@ -139,8 +140,12 @@ const resolveLineItemDescription = (item: any, fallbackName: string): string => 
   }
   // Otherwise, try product description if available
   const productDescription = toTrimmedString(item?.products?.description);
-  if (productDescription) {
+  if (productDescription && productDescription !== fallbackName) {
     return productDescription;
+  }
+  // If the product name was itself resolved from the description, don't repeat it
+  if (description && description === fallbackName) {
+    return '';
   }
   // Finally, fall back to product code only (never product name)
   return toTrimmedString(item?.products?.product_code ?? item?.product_code) || '';
@@ -1629,6 +1634,51 @@ export const downloadInvoicePDF = async (invoice: any, documentType: 'INVOICE' |
       }
     } catch (err) {
       console.error('Error fetching invoice items:', err);
+    }
+  }
+
+  // PROFORMA safety net: line items often arrive without a resolvable product name
+  // (the list query does not always join products). Re-query proforma_items so the
+  // PDF shows real product names instead of "Item 1", "Item 2", ...
+  if (documentType === 'PROFORMA' && invoice.id) {
+    const missingNameItems = (invoiceItems || []).filter(
+      (item: any) => !toTrimmedString(item?.product_name) && !toTrimmedString(item?.products?.name)
+    );
+
+    if (missingNameItems.length > 0) {
+      try {
+        const { data: proformaRows, error: proformaError } = await supabase
+          .from('proforma_items')
+          .select(
+            `
+            id,
+            proforma_id,
+            product_id,
+            product_name,
+            description,
+            quantity,
+            unit_price,
+            discount_percentage,
+            discount_amount,
+            tax_percentage,
+            tax_amount,
+            tax_inclusive,
+            line_total,
+            products(id, name, description, product_code, unit_of_measure)
+          `
+          )
+          .eq('proforma_id', invoice.id);
+
+        if (!proformaError && proformaRows && proformaRows.length > 0) {
+          const rowsById = new Map<string, any>(proformaRows.map((row: any) => [String(row.id), row]));
+          invoiceItems = invoiceItems.map((item: any) => {
+            const match = item?.id ? rowsById.get(String(item.id)) : undefined;
+            return match ? { ...item, ...match } : item;
+          });
+        }
+      } catch (proformaErr) {
+        console.warn('Proforma item re-fetch failed:', proformaErr);
+      }
     }
   }
 

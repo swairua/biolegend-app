@@ -295,6 +295,8 @@ export const useConvertQuotationToInvoice = () => {
         customerId: invoice.customer_id,
         companyId: invoice.company_id,
         totalKes: Number(invoice.total_amount || 0),
+        currencyCode: (invoice as any).currency_code ?? quotationCurrency,
+        exchangeRate: (invoice as any).exchange_rate ?? quotationRate,
       });
 
       // Update quotation status
@@ -430,6 +432,8 @@ export const useCreateInvoiceWithItems = () => {
         customerId: invoiceData.customer_id,
         companyId: invoiceData.company_id,
         totalKes: Number(invoiceData.total_amount || 0),
+        currencyCode: (invoiceData as any).currency_code,
+        exchangeRate: (invoiceData as any).exchange_rate,
       });
 
       return invoiceData;
@@ -584,6 +588,8 @@ export const useUpdateInvoiceWithItems = () => {
         customerId: invoiceData.customer_id,
         companyId: invoiceData.company_id,
         totalKes: Number(invoiceData.total_amount || 0),
+        currencyCode: (invoiceData as any).currency_code,
+        exchangeRate: (invoiceData as any).exchange_rate,
       });
 
       return invoiceData;

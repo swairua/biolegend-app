@@ -178,7 +178,9 @@ export function RecordPaymentModal({ open, onOpenChange, onSuccess, invoice }: R
         fx_date: paymentData.payment_date
       };
 
-      const result = await createPaymentMutation.mutateAsync({ ...paymentRecord, points_to_redeem: appliedPoints });
+      const result = await createPaymentMutation.mutateAsync(appliedPoints > 0
+        ? { ...paymentRecord, points_to_redeem: appliedPoints }
+        : paymentRecord);
 
       // Check if payment was recorded but allocation might have failed
       if (result.fallback_used) {

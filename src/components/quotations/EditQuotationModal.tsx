@@ -96,28 +96,26 @@ export function EditQuotationModal({ open, onOpenChange, onSuccess, quotation }:
     })));
   };
 
+  // Rate convention: USD->KES locked rate (1 USD = X KES), same as invoices.
+  // Display USD = KES / rate, so switching currency scales items by prevRate / newRate.
   const handleCurrencyChange = async (newCurrency: 'KES' | 'USD') => {
     try {
       if (newCurrency === currencyCode) return;
       let newRate = 1;
       if (newCurrency === 'USD') {
-        if (items.length > 0) {
-          // Fetch exchange rate only if there are items to convert
-          toast.info('Fetching KES→USD rate...');
-          newRate = await getExchangeRate('KES', 'USD', quotationDate);
-          if (!newRate || newRate <= 0) throw new Error('Invalid rate');
-          toast.success(`Rate locked: 1 KES = ${newRate.toFixed(6)} USD`);
-          const factor = newRate / previousRateRef.current;
-          convertItemsByFactor(factor);
-        }
-        // If no items, newRate stays at 1 (placeholder rate until items are added)
+        // Always lock a real rate (even with no items yet) so later items
+        // price correctly and the stored rate is never a placeholder.
+        toast.info('Fetching USD/KES exchange rate...');
+        newRate = await getExchangeRate('USD', 'KES', quotationDate);
+        if (!newRate || newRate <= 0) throw new Error('Invalid rate');
+        toast.success(`Rate locked: 1 USD = ${newRate.toFixed(2)} KES`);
       } else if (newCurrency === 'KES') {
-        // Switching back to KES: always convert items back
+        // Switching back to KES: convert items back with the locked rate
         newRate = 1;
-        if (items.length > 0) {
-          const factor = newRate / previousRateRef.current;
-          convertItemsByFactor(factor);
-        }
+      }
+      if (items.length > 0) {
+        const factor = previousRateRef.current / newRate;
+        convertItemsByFactor(factor);
       }
       previousRateRef.current = newRate;
       setExchangeRate(newRate);
@@ -132,13 +130,17 @@ export function EditQuotationModal({ open, onOpenChange, onSuccess, quotation }:
     try {
       setIsFetchingRate(true);
       toast.info('Fetching exchange rate...');
-      const rate = await getExchangeRate('KES', currencyCode, quotationDate);
+      const rate = currencyCode === 'USD'
+        ? await getExchangeRate('USD', 'KES', quotationDate)
+        : 1;
       if (!rate || rate <= 0) throw new Error('Invalid exchange rate');
-      const factor = rate / exchangeRate;
+      const factor = exchangeRate / rate;
       convertItemsByFactor(factor);
       previousRateRef.current = rate;
       setExchangeRate(rate);
-      toast.success(`Rate updated: 1 KES = ${rate.toFixed(6)} ${currencyCode}`);
+      toast.success(currencyCode === 'USD'
+        ? `Rate updated: 1 USD = ${rate.toFixed(2)} KES`
+        : 'Currency set to KES (no conversion needed)');
     } catch (e: any) {
       console.error('Failed to fetch rate:', e);
       toast.error(e?.message || 'Failed to fetch exchange rate');
@@ -158,7 +160,12 @@ export function EditQuotationModal({ open, onOpenChange, onSuccess, quotation }:
 
       const currencyFromQuotation = (quotation.currency_code || 'KES') as 'KES' | 'USD';
       setCurrencyCode(currencyFromQuotation);
-      const rateFromQuotation = quotation.exchange_rate || 1;
+      let rateFromQuotation = quotation.exchange_rate || 1;
+      // Defensive: rows written with the old inverted KES->USD convention (< 1)
+      // are normalized so conversions and addItem pricing use USD->KES.
+      if (currencyFromQuotation === 'USD' && rateFromQuotation > 0 && rateFromQuotation < 1) {
+        rateFromQuotation = parseFloat((1 / rateFromQuotation).toFixed(6));
+      }
       setExchangeRate(rateFromQuotation);
       previousRateRef.current = rateFromQuotation;
 
@@ -330,17 +337,44 @@ export function EditQuotationModal({ open, onOpenChange, onSuccess, quotation }:
         throw new Error('Missing quotation ID');
       }
 
+      // Never persist a placeholder rate on a USD quotation: without a real
+      // locked rate the quotation->invoice converter cannot derive KES totals.
+      let submitItems = items;
+      let submitRate = exchangeRate;
+      if (currencyCode === 'USD' && (!Number.isFinite(submitRate) || submitRate <= 1)) {
+        toast.info('Fetching exchange rate...');
+        submitRate = await getExchangeRate('USD', 'KES', quotationDate);
+        if (!submitRate || submitRate <= 0) {
+          throw new Error('Unable to fetch exchange rate for the selected date');
+        }
+        // Items hold KES prices while the rate was unresolved: convert to USD display.
+        submitItems = items.map(item => ({
+          ...item,
+          unit_price: parseFloat((item.unit_price / submitRate).toFixed(4)),
+          tax_amount: parseFloat(((item.tax_amount || 0) / submitRate).toFixed(4)),
+          line_total: parseFloat((item.line_total / submitRate).toFixed(4)),
+        }));
+        setExchangeRate(submitRate);
+        previousRateRef.current = submitRate;
+      }
+      const submitSubtotal = submitItems.reduce((sum, item) => {
+        const itemSubtotal = (item.quantity * item.unit_price) * (1 - item.discount_percentage / 100);
+        return sum + itemSubtotal;
+      }, 0);
+      const submitTax = submitItems.reduce((sum, item) => sum + (item.tax_amount || 0), 0);
+      const submitTotal = submitItems.reduce((sum, item) => sum + item.line_total, 0);
+
       const updateData = {
         customer_id: selectedCustomerId,
         quotation_date: quotationDate,
         valid_until: validUntil || null,
-        subtotal,
-        tax_amount: taxAmount,
-        total_amount: totalAmount,
+        subtotal: submitSubtotal,
+        tax_amount: submitTax,
+        total_amount: submitTotal,
         notes,
         terms_and_conditions: termsAndConditions,
         currency_code: currencyCode,
-        exchange_rate: currencyCode === 'USD' ? exchangeRate : 1,
+        exchange_rate: currencyCode === 'USD' ? submitRate : 1,
         fx_date: quotationDate,
         updated_at: new Date().toISOString(),
       };
@@ -359,8 +393,8 @@ export function EditQuotationModal({ open, onOpenChange, onSuccess, quotation }:
 
       if (delError) throw delError;
 
-      if (items.length > 0) {
-        const insertItems = items.map((item, index) => ({
+      if (submitItems.length > 0) {
+        const insertItems = submitItems.map((item, index) => ({
           quotation_id: quotation.id,
           product_id: item.product_id || null,
           product_name: item.product_name,

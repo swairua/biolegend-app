@@ -48,7 +48,7 @@ export function useLoyaltySettings() {
     queryFn: async () => {
       const { data, error } = await supabase.from('loyalty_settings').select('*').eq('company_id', companyId!).maybeSingle();
       if (error) throw error;
-      return data || { company_id: companyId, kes_per_point: 1 };
+      return data || { company_id: companyId, kes_per_point: 1, kes_per_earn_point: 100 };
     },
   });
 }
@@ -128,9 +128,27 @@ export function useLoyaltyAdminMutations() {
     queryClient.invalidateQueries({ queryKey: ['customers'] });
   };
   const settings = useMutation({
-    mutationFn: async (kesPerPoint: number) => {
-      if (!isAdmin || !companyId || kesPerPoint <= 0) throw new Error('Administrator access and a positive conversion rate are required');
-      const { error } = await supabase.from('loyalty_settings').upsert({ company_id: companyId, kes_per_point: kesPerPoint, updated_by: profile?.id, updated_at: new Date().toISOString() });
+    mutationFn: async (input: number | { kesPerPoint?: number; kesPerEarnPoint?: number }) => {
+      if (!isAdmin || !companyId) throw new Error('Administrator access and company are required');
+      const patch: Record<string, unknown> = {
+        company_id: companyId,
+        updated_by: profile?.id,
+        updated_at: new Date().toISOString(),
+      };
+      if (typeof input === 'number') {
+        if (input <= 0) throw new Error('Administrator access and a positive conversion rate are required');
+        patch.kes_per_point = input;
+      } else {
+        if (input.kesPerPoint !== undefined) {
+          if (input.kesPerPoint <= 0) throw new Error('KES per point must be positive');
+          patch.kes_per_point = input.kesPerPoint;
+        }
+        if (input.kesPerEarnPoint !== undefined) {
+          if (input.kesPerEarnPoint <= 0) throw new Error('KES per earn point must be positive');
+          patch.kes_per_earn_point = input.kesPerEarnPoint;
+        }
+      }
+      const { error } = await supabase.from('loyalty_settings').upsert(patch);
       if (error) throw error;
     }, onSuccess: invalidate,
   });

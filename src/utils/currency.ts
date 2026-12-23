@@ -60,3 +60,28 @@ export function displayAmount(
 export function round(n: number, dp = 2) {
   return Number.isFinite(n) ? parseFloat(n.toFixed(dp)) : 0;
 }
+
+// Derive the KES total used for loyalty points from an invoice total.
+// Canonical storage is KES (converted at creation with the locked USD->KES rate),
+// so stored totals are returned as-is. A foreign display total is converted with the
+// LOCKED rate (never a live rate) so points stay proportional to the KES amount.
+export function toKesForPoints(
+  total: number,
+  currencyCode?: string | null,
+  lockedRate?: number | null,
+  totalIsDisplayCurrency = false
+): number {
+  const t = Number(total) || 0;
+  if (totalIsDisplayCurrency && currencyCode === 'USD') {
+    const rate = Number(lockedRate);
+    if (Number.isFinite(rate) && rate > 0) return round(t * rate);
+    return round(t);
+  }
+  return round(t);
+}
+
+// Points for a KES total at a configurable earn threshold (default 100 KES = 1 pt).
+export function pointsForKes(totalKes: number, kesPerEarnPoint = 100): number {
+  const rate = Number(kesPerEarnPoint) > 0 ? Number(kesPerEarnPoint) : 100;
+  return Math.max(0, Math.floor((Number(totalKes) || 0) / rate));
+}
