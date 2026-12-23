@@ -1,10 +1,10 @@
-﻿import { useState } from 'react';
+import { useState } from 'react';
 import { CalendarRange, Plus, Lock, Unlock } from 'lucide-react';
 import { toast } from 'sonner';
 import { useAuth } from '@/contexts/AuthContext';
 import { useCurrentCompany } from '@/contexts/CompanyContext';
 import { useAccountingPeriods, useCreateAccountingPeriod, useCreateExpenseCategory, useExpenseCategories, useUpdateAccountingPeriod } from '@/hooks/useExpenses';
-import { can } from '@/utils/permissions';
+import { usePermissions } from '@/hooks/usePermissions';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Input } from '@/components/ui/input';
@@ -14,8 +14,8 @@ import { Badge } from '@/components/ui/badge';
 
 export default function AccountingPeriods() {
   const { profile } = useAuth();
-  const role = profile?.role;
-  const canManagePeriods = can(role, 'accountingPeriods');
+  const { can } = usePermissions();
+  const canManagePeriods = can('accountingPeriods');
   const { currentCompany } = useCurrentCompany();
   const companyId = currentCompany?.id;
   const { data: periods = [], isLoading } = useAccountingPeriods(companyId);

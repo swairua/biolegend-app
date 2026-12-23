@@ -4,6 +4,7 @@ import { supabase } from '@/integrations/supabase/client';
 import { toast } from 'sonner';
 import { initializeAuth, clearAuthTokens, safeAuthOperation } from '@/utils/authHelpers';
 import { logError, getUserFriendlyErrorMessage, isErrorType } from '@/utils/errorLogger';
+import type { Capability } from '@/utils/permissions';
 
 export interface UserProfile {
   id: string;
@@ -33,7 +34,9 @@ export interface AuthContextType {
   updateProfile: (updates: Partial<UserProfile>) => Promise<{ error: Error | null }>;
   isAuthenticated: boolean;
   isAdmin: boolean;
+  permissions: Capability[] | null;
   refreshProfile: () => Promise<void>;
+  refreshPermissions: () => Promise<void>;
   clearTokens: () => void;
 }
 
@@ -54,6 +57,8 @@ interface AuthProviderProps {
 export const AuthProvider: React.FC<AuthProviderProps> = ({ children }) => {
   const [user, setUser] = useState<User | null>(null);
   const [profile, setProfile] = useState<UserProfile | null>(null);
+  const [permissions, setPermissions] = useState<Capability[] | null>(null);
+  const permissionsRequest = useRef(0);
   const [session, setSession] = useState<Session | null>(null);
   const [loading, setLoading] = useState(true);
   const [initialized, setInitialized] = useState(false);
@@ -553,6 +558,41 @@ export const AuthProvider: React.FC<AuthProviderProps> = ({ children }) => {
     }
   }, [user, fetchProfile]);
 
+  const loadPermissions = useCallback(async (companyId: string, role: string) => {
+    const request = ++permissionsRequest.current;
+    setPermissions(null);
+    const { data, error } = await supabase
+      .from('role_permissions')
+      .select('permission_key')
+      .eq('company_id', companyId)
+      .eq('role', role)
+      .eq('allowed', true);
+
+    if (request !== permissionsRequest.current) return;
+    if (error) {
+      logError('Error loading role permissions:', error, { companyId, role });
+      setPermissions([]);
+      return;
+    }
+
+    setPermissions(data.map(row => row.permission_key as Capability));
+  }, []);
+
+  useEffect(() => {
+    if (profile?.company_id && profile.role) {
+      void loadPermissions(profile.company_id, profile.role);
+    } else {
+      permissionsRequest.current += 1;
+      setPermissions(null);
+    }
+  }, [profile?.company_id, profile?.role, loadPermissions]);
+
+  const refreshPermissions = useCallback(async () => {
+    if (profile?.company_id && profile.role) {
+      await loadPermissions(profile.company_id, profile.role);
+    }
+  }, [profile?.company_id, profile?.role, loadPermissions]);
+
   // Add function to manually clear tokens
   const clearTokens = useCallback(() => {
     clearAuthTokens();
@@ -578,7 +618,9 @@ export const AuthProvider: React.FC<AuthProviderProps> = ({ children }) => {
     updateProfile,
     isAuthenticated,
     isAdmin,
+    permissions,
     refreshProfile,
+    refreshPermissions,
     clearTokens,
   };
 

@@ -152,7 +152,6 @@ export const useUserManagement = () => {
         if (authError.message?.includes('inadequate privilege') || authError.message?.includes('privileges')) {
           // Don't throw - instead, proceed with profile creation only
           // The admin will need to create the auth user via dashboard or service role
-          authData = null; // Indicate auth creation was not possible from client
           authError.userMessage = 'Admin user creation requires service role privileges. Profile created with pending auth status. Admin should create auth user via Supabase Dashboard → Authentication → Users.';
         } else {
           throw authError;
@@ -216,21 +215,26 @@ export const useUserManagement = () => {
 
   // Update user (admin only)
   const updateUser = async (userId: string, userData: UpdateUserData): Promise<{ success: boolean; error?: string }> => {
-    if (!isAdmin) {
+    if (!isAdmin || !currentUser?.company_id) {
       return { success: false, error: 'Unauthorized' };
     }
 
     setLoading(true);
 
     try {
-      // Update profile - RLS policy will enforce company scoping for admins
-      const { error } = await supabase
+      const { data, error } = await supabase
         .from('profiles')
         .update(userData)
-        .eq('id', userId);
+        .eq('id', userId)
+        .eq('company_id', currentUser.company_id)
+        .select('id')
+        .maybeSingle();
 
       if (error) {
         throw error;
+      }
+      if (!data) {
+        throw new Error('User was not updated. Check your permissions and try again.');
       }
 
       toast.success('User updated successfully');

@@ -22,6 +22,8 @@ import {
   Shield
 } from 'lucide-react';
 import { useAuth } from '@/contexts/AuthContext';
+import { usePermissions } from '@/hooks/usePermissions';
+import type { Capability } from '@/utils/permissions';
 import { BiolegendLogo } from '@/components/ui/biolegend-logo';
 import {
   Sidebar,
@@ -35,6 +37,7 @@ interface SidebarItem {
   icon: React.ComponentType<{ className?: string }>;
   href?: string;
   adminOnly?: boolean;
+  capability?: Capability;
   children?: SidebarItem[];
 }
 
@@ -48,48 +51,58 @@ const sidebarItems: SidebarItem[] = [
     title: 'Sales',
     icon: Receipt,
     children: [
-      { title: 'Quotations', icon: FileText, href: '/quotations' },
-      { title: 'Invoices', icon: Receipt, href: '/invoices' },
-      { title: 'Receipts', icon: Receipt, href: '/receipts' },
-      { title: 'Proforma Invoices', icon: FileCheck, href: '/proforma' },
-      { title: 'Credit Notes', icon: RotateCcw, href: '/credit-notes' }
+      { title: 'Quotations', icon: FileText, href: '/quotations', capability: 'quotations' },
+      { title: 'Invoices', icon: Receipt, href: '/invoices', capability: 'invoices' },
+      { title: 'Receipts', icon: Receipt, href: '/receipts', capability: 'payments' },
+      { title: 'Proforma Invoices', icon: FileCheck, href: '/proforma', capability: 'proforma' },
+      { title: 'Credit Notes', icon: RotateCcw, href: '/credit-notes', capability: 'creditNotes' }
     ]
   },
   {
     title: 'Payments',
     icon: DollarSign,
     children: [
-      { title: 'Payments', icon: DollarSign, href: '/payments' },
-      { title: 'Remittance Advice', icon: CreditCard, href: '/remittance' }
+      { title: 'Payments', icon: DollarSign, href: '/payments', capability: 'payments' },
+      { title: 'Remittance Advice', icon: CreditCard, href: '/remittance', capability: 'payments' }
     ]
+  },
+  {
+    title: 'Expenses',
+    icon: DollarSign,
+    href: '/expenses',
+    capability: 'expensesRead'
   },
   {
     title: 'Inventory',
     icon: Package,
-    href: '/inventory'
+    href: '/inventory',
+    capability: 'inventory'
   },
   {
     title: 'Delivery Notes',
     icon: Truck,
-    href: '/delivery-notes'
+    href: '/delivery-notes',
+    capability: 'deliveryNotes'
   },
   {
     title: 'Customers',
     icon: Users,
-    href: '/customers'
+    href: '/customers',
+    capability: 'customers'
   },
   {
     title: 'Purchase Orders',
     icon: ShoppingCart,
-    href: '/lpos'
+    href: '/lpos',
+    capability: 'lpos'
   },
   {
     title: 'Reports',
     icon: BarChart3,
     children: [
-      { title: 'Sales Reports', icon: BarChart3, href: '/reports/sales' },
-      { title: 'Inventory Reports', icon: Package, href: '/reports/inventory' },
-      { title: 'Customer Statements', icon: FileSpreadsheet, href: '/reports/statements' }
+      { title: 'Sales Reports', icon: BarChart3, href: '/reports/sales', capability: 'reports' },
+      { title: 'Inventory Reports', icon: Package, href: '/reports/inventory', capability: 'reports' },
+      { title: 'Customer Statements', icon: FileSpreadsheet, href: '/reports/statements', capability: 'reports' }
     ]
   },
   {
@@ -99,6 +112,7 @@ const sidebarItems: SidebarItem[] = [
       { title: 'Company Settings', icon: Building2, href: '/settings/company' },
       { title: 'User Management', icon: Users, href: '/settings/users' },
       { title: 'Roles Management', icon: Shield, href: '/settings/roles', adminOnly: true },
+      { title: 'Accounting Periods', icon: FileSpreadsheet, href: '/settings/accounting-periods', capability: 'accountingPeriods' },
       { title: 'Loyalty Points', icon: CreditCard, href: '/settings/loyalty' },
       { title: 'Database Setup', icon: Package, href: '/database-setup' },
       { title: 'USD Data Migration', icon: Package, href: '/migrate/legacy-usd' }
@@ -109,6 +123,7 @@ const sidebarItems: SidebarItem[] = [
 export function AppSidebar() {
   const location = useLocation();
   const { isAdmin } = useAuth();
+  const { can } = usePermissions();
   const [expandedItems, setExpandedItems] = useState<string[]>(['Settings']);
 
   useEffect(() => {
@@ -136,7 +151,12 @@ export function AppSidebar() {
   };
 
   const renderSidebarItem = (item: SidebarItem) => {
-    const hasChildren = item.children && item.children.length > 0;
+    const visibleChildren = item.children?.filter(child =>
+      (!child.adminOnly || isAdmin) && (!child.capability || can(child.capability))
+    );
+    if (item.adminOnly && !isAdmin) return null;
+    if (item.capability && !can(item.capability)) return null;
+    const hasChildren = Boolean(visibleChildren?.length);
     const isExpanded = expandedItems.includes(item.title);
     const isActive = isItemActive(item.href);
     const isChildActive = isParentActive(item.children);
@@ -166,7 +186,7 @@ export function AppSidebar() {
           
           {isExpanded && (
             <div className="pl-4 space-y-1">
-              {item.children?.filter(child => !child.adminOnly || isAdmin).map(child => (
+              {visibleChildren?.map(child => (
                 <Link
                   key={child.title}
                   to={child.href!}

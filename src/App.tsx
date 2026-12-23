@@ -62,7 +62,7 @@ const App = () => {
           <Route
             path="/"
             element={
-              <ProtectedRoute>
+              <ProtectedRoute requiredCapability="dashboard">
                 <Index />
               </ProtectedRoute>
             }
@@ -72,7 +72,7 @@ const App = () => {
           <Route 
             path="/quotations" 
             element={
-              <ProtectedRoute allowedRoles={CAPABILITIES.quotations}>
+              <ProtectedRoute requiredCapability="quotations">
                 <Quotations />
               </ProtectedRoute>
             } 
@@ -80,7 +80,7 @@ const App = () => {
           <Route 
             path="/quotations/new" 
             element={
-              <ProtectedRoute allowedRoles={CAPABILITIES.quotations}>
+              <ProtectedRoute requiredCapability="quotations">
                 <Quotations />
               </ProtectedRoute>
             } 
@@ -88,7 +88,7 @@ const App = () => {
           <Route 
             path="/customers" 
             element={
-              <ProtectedRoute allowedRoles={CAPABILITIES.customers}>
+              <ProtectedRoute requiredCapability="customers">
                 <Customers />
               </ProtectedRoute>
             } 
@@ -96,7 +96,7 @@ const App = () => {
           <Route 
             path="/customers/new" 
             element={
-              <ProtectedRoute allowedRoles={CAPABILITIES.customers}>
+              <ProtectedRoute requiredCapability="customers">
                 <Customers />
               </ProtectedRoute>
             } 
@@ -106,7 +106,7 @@ const App = () => {
           <Route 
             path="/invoices" 
             element={
-              <ProtectedRoute>
+              <ProtectedRoute requiredCapability="invoices">
                 <Invoices />
               </ProtectedRoute>
             } 
@@ -114,7 +114,7 @@ const App = () => {
           <Route
             path="/invoices/new"
             element={
-              <ProtectedRoute>
+              <ProtectedRoute requiredCapability="invoices">
                 <Invoices />
               </ProtectedRoute>
             }
@@ -122,7 +122,7 @@ const App = () => {
           <Route
             path="/receipts"
             element={
-              <ProtectedRoute>
+              <ProtectedRoute requiredCapability="payments">
                 <Receipts />
               </ProtectedRoute>
             }
@@ -130,7 +130,7 @@ const App = () => {
           <Route
             path="/receipts/new"
             element={
-              <ProtectedRoute>
+              <ProtectedRoute requiredCapability="payments">
                 <Receipts />
               </ProtectedRoute>
             }
@@ -138,7 +138,7 @@ const App = () => {
           <Route
             path="/payments"
             element={
-              <ProtectedRoute>
+              <ProtectedRoute requiredCapability="payments">
                 <Payments />
               </ProtectedRoute>
             }
@@ -146,7 +146,7 @@ const App = () => {
           <Route 
             path="/payments/new" 
             element={
-              <ProtectedRoute>
+              <ProtectedRoute requiredCapability="payments">
                 <Payments />
               </ProtectedRoute>
             } 
@@ -154,7 +154,7 @@ const App = () => {
           <Route 
             path="/credit-notes" 
             element={
-              <ProtectedRoute>
+              <ProtectedRoute requiredCapability="creditNotes">
                 <CreditNotes />
               </ProtectedRoute>
             } 
@@ -162,7 +162,7 @@ const App = () => {
           <Route 
             path="/credit-notes/new" 
             element={
-              <ProtectedRoute>
+              <ProtectedRoute requiredCapability="creditNotes">
                 <CreditNotes />
               </ProtectedRoute>
             } 
@@ -170,7 +170,7 @@ const App = () => {
           <Route 
             path="/proforma" 
             element={
-              <ProtectedRoute>
+              <ProtectedRoute requiredCapability="proforma">
                 <Proforma />
               </ProtectedRoute>
             } 
@@ -180,7 +180,7 @@ const App = () => {
           <Route 
             path="/lpos" 
             element={
-              <ProtectedRoute>
+              <ProtectedRoute requiredCapability="lpos">
                 <LPOs />
               </ProtectedRoute>
             } 
@@ -188,7 +188,7 @@ const App = () => {
           <Route 
             path="/lpos/new" 
             element={
-              <ProtectedRoute>
+              <ProtectedRoute requiredCapability="lpos">
                 <LPOs />
               </ProtectedRoute>
             } 
@@ -196,7 +196,7 @@ const App = () => {
           <Route 
             path="/inventory" 
             element={
-              <ProtectedRoute>
+              <ProtectedRoute requiredCapability="inventory">
                 <Inventory />
               </ProtectedRoute>
             } 
@@ -204,7 +204,7 @@ const App = () => {
           <Route 
             path="/inventory/new" 
             element={
-              <ProtectedRoute>
+              <ProtectedRoute requiredCapability="inventory">
                 <Inventory />
               </ProtectedRoute>
             } 
@@ -212,7 +212,7 @@ const App = () => {
           <Route 
             path="/delivery-notes" 
             element={
-              <ProtectedRoute>
+              <ProtectedRoute requiredCapability="deliveryNotes">
                 <DeliveryNotes />
               </ProtectedRoute>
             } 
@@ -222,7 +222,7 @@ const App = () => {
           <Route 
             path="/remittance" 
             element={
-              <ProtectedRoute>
+              <ProtectedRoute requiredCapability="payments">
                 <RemittanceAdvice />
               </ProtectedRoute>
             } 
@@ -230,7 +230,7 @@ const App = () => {
           <Route
             path="/expenses"
             element={
-              <ProtectedRoute allowedRoles={CAPABILITIES.expensesRead}>
+              <ProtectedRoute requiredCapability="expensesRead">
                 <Expenses />
               </ProtectedRoute>
             }
@@ -240,7 +240,7 @@ const App = () => {
           <Route 
             path="/reports/sales" 
             element={
-              <ProtectedRoute allowedRoles={CAPABILITIES.reports}>
+              <ProtectedRoute requiredCapability="reports">
                 <SalesReports />
               </ProtectedRoute>
             } 
@@ -248,7 +248,7 @@ const App = () => {
           <Route 
             path="/reports/inventory" 
             element={
-              <ProtectedRoute allowedRoles={CAPABILITIES.reports}>
+              <ProtectedRoute requiredCapability="reports">
                 <InventoryReports />
               </ProtectedRoute>
             } 
@@ -256,7 +256,7 @@ const App = () => {
           <Route 
             path="/reports/statements" 
             element={
-              <ProtectedRoute allowedRoles={CAPABILITIES.reports}>
+              <ProtectedRoute requiredCapability="reports">
                 <StatementOfAccounts />
               </ProtectedRoute>
             } 
@@ -264,7 +264,7 @@ const App = () => {
           <Route
             path="/reports/profit-loss"
             element={
-              <ProtectedRoute allowedRoles={CAPABILITIES.reports}>
+              <ProtectedRoute requiredCapability="reports">
                 <ProfitAndLoss />
               </ProtectedRoute>
             }
@@ -298,7 +298,7 @@ const App = () => {
           <Route
             path="/settings/accounting-periods"
             element={
-              <ProtectedRoute allowedRoles={CAPABILITIES.accountingPeriods}>
+              <ProtectedRoute requiredCapability="accountingPeriods">
                 <AccountingPeriods />
               </ProtectedRoute>
             }
@@ -333,7 +333,7 @@ const App = () => {
           <Route
             path="/optimized-inventory"
             element={
-              <ProtectedRoute>
+              <ProtectedRoute requiredCapability="inventory">
                 <OptimizedInventory />
               </ProtectedRoute>
             }
@@ -347,7 +347,7 @@ const App = () => {
           <Route
             path="/optimized-customers"
             element={
-              <ProtectedRoute>
+              <ProtectedRoute requiredCapability="customers">
                 <OptimizedCustomers />
               </ProtectedRoute>
             }

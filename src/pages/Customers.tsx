@@ -86,7 +86,7 @@ function getStatusColor(isActive: boolean) {
 
 export default function Customers() {
   const { role, can } = usePermissions();
-  const canManageCustomers = ['admin','accountant','user'].includes(role || '');
+  const canManageCustomers = can('customersManage');
   const canDeleteCustomers = role === 'admin';
   const [searchTerm, setSearchTerm] = useState('');
   const [showCreateModal, setShowCreateModal] = useState(false);
