@@ -1,16 +1,19 @@
-﻿import { ReactNode, useEffect, useMemo, useState } from 'react';
+import { ReactNode, useEffect, useMemo, useState } from 'react';
 import { useAuth } from '@/contexts/AuthContext';
 import { Card, CardContent } from '@/components/ui/card';
 import { Shield } from 'lucide-react';
 import { useNavigate } from 'react-router-dom';
 import { supabase } from '@/integrations/supabase/client';
+import type { Capability } from '@/utils/permissions';
 import { hasRole } from '@/utils/permissions';
+import { usePermissions } from '@/hooks/usePermissions';
 
 interface ProtectedRouteProps {
   children: ReactNode;
   fallback?: ReactNode;
   requireAuth?: boolean;
   allowedRoles?: readonly string[];
+  requiredCapability?: Capability;
 }
 
 export function ProtectedRoute({
@@ -18,8 +21,10 @@ export function ProtectedRoute({
   fallback,
   requireAuth = true,
   allowedRoles,
+  requiredCapability,
 }: ProtectedRouteProps) {
-  const { isAuthenticated, loading, profile } = useAuth();
+  const { isAuthenticated, loading, profile, permissions } = useAuth();
+  const { can } = usePermissions();
   const navigate = useNavigate();
 
   // Detect if a Supabase auth token exists in localStorage (likely already signed in)
@@ -52,6 +57,8 @@ export function ProtectedRoute({
   const roleKnown = !!profile?.role;
   // If role isn't loaded yet, don't falsely deny access; DB/RLS still enforces.
   const roleAllowed = !allowedRoles || allowedRoles.length === 0 || !roleKnown || hasRole(profile?.role, allowedRoles);
+  const capabilityAllowed = !requiredCapability || can(requiredCapability);
+  const permissionsLoading = Boolean(requiredCapability && profile?.role && profile.role !== 'admin' && profile.company_id && permissions === null);
 
   useEffect(() => {
     if (shouldRedirect) {
@@ -60,7 +67,7 @@ export function ProtectedRoute({
   }, [navigate, shouldRedirect]);
 
   // Show loading while initializing or during grace period to allow session restore
-  if (loading || (requireAuth && !isAuthenticated && grace)) {
+  if (loading || permissionsLoading || (requireAuth && !isAuthenticated && grace)) {
     return (
       <div className="flex items-center justify-center min-h-[400px]">
         <div className="text-center">
@@ -83,7 +90,7 @@ export function ProtectedRoute({
     );
   }
 
-  if (requireAuth && isAuthenticated && !roleAllowed) {
+  if (requireAuth && isAuthenticated && (!roleAllowed || !capabilityAllowed)) {
     return fallback || (
       <div className="flex items-center justify-center min-h-[400px]">
         <Card className="w-full max-w-md text-center">

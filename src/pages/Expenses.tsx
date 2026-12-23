@@ -1,10 +1,10 @@
-﻿import { useMemo, useState } from 'react';
+import { useMemo, useState } from 'react';
 import { Plus, Receipt, Ban } from 'lucide-react';
 import { toast } from 'sonner';
 import { useAuth } from '@/contexts/AuthContext';
 import { useCurrentCompany } from '@/contexts/CompanyContext';
 import { useAccountingPeriods, useCreateExpense, useExpenseCategories, useExpenses, useVoidExpense } from '@/hooks/useExpenses';
-import { can } from '@/utils/permissions';
+import { usePermissions } from '@/hooks/usePermissions';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Input } from '@/components/ui/input';
@@ -19,8 +19,8 @@ const PAYMENT_METHODS = ['Cash', 'Bank Transfer', 'M-Pesa', 'Cheque', 'Card', 'O
 
 export default function Expenses() {
   const { profile } = useAuth();
-  const role = profile?.role;
-  const canManageExpenses = can(role, 'expenses');
+  const { can } = usePermissions();
+  const canManageExpenses = can('expenses');
   const { currentCompany } = useCurrentCompany();
   const companyId = currentCompany?.id;
   const { data: periods = [] } = useAccountingPeriods(companyId);
@@ -256,4 +256,3 @@ export default function Expenses() {
     </div>
   );
 }
-
