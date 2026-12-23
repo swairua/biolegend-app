@@ -64,8 +64,6 @@ export const ViewPaymentModal = ({
   onDownloadReceipt,
   onSendReceipt
 }: ViewPaymentModalProps) => {
-  if (!payment) return null;
-
   const getPaymentMethodBadge = (method: string) => {
     switch (method.toLowerCase()) {
       case 'cash':
@@ -86,6 +84,8 @@ export const ViewPaymentModal = ({
   };
 
   const { currency, rate, format } = useCurrency();
+
+  if (!payment) return null;
   const formatCurrency = (amount: number) => format(convertAmount(Number(amount) || 0, 'KES', currency, rate));
 
   const handleDownload = () => {

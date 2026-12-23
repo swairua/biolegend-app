@@ -38,9 +38,9 @@ export function ViewRemittanceModal({
   onDownload 
 }: ViewRemittanceModalProps) {
 
-  if (!remittance) return null;
-
   const { currency, rate, format } = useCurrency();
+
+  if (!remittance) return null;
   const formatCurrency = (amount: number) => format(convertAmount(Number(amount) || 0, 'KES', currency, rate));
 
   const formatDate = (date: string) => {

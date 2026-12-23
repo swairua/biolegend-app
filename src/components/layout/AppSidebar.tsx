@@ -18,8 +18,10 @@ import {
   CreditCard,
   FileSpreadsheet,
   ShoppingCart,
-  RotateCcw
+  RotateCcw,
+  Shield
 } from 'lucide-react';
+import { useAuth } from '@/contexts/AuthContext';
 import { BiolegendLogo } from '@/components/ui/biolegend-logo';
 import {
   Sidebar,
@@ -32,6 +34,7 @@ interface SidebarItem {
   title: string;
   icon: React.ComponentType<{ className?: string }>;
   href?: string;
+  adminOnly?: boolean;
   children?: SidebarItem[];
 }
 
@@ -95,6 +98,7 @@ const sidebarItems: SidebarItem[] = [
     children: [
       { title: 'Company Settings', icon: Building2, href: '/settings/company' },
       { title: 'User Management', icon: Users, href: '/settings/users' },
+      { title: 'Roles Management', icon: Shield, href: '/settings/roles', adminOnly: true },
       { title: 'Loyalty Points', icon: CreditCard, href: '/settings/loyalty' },
       { title: 'Database Setup', icon: Package, href: '/database-setup' },
       { title: 'USD Data Migration', icon: Package, href: '/migrate/legacy-usd' }
@@ -104,6 +108,7 @@ const sidebarItems: SidebarItem[] = [
 
 export function AppSidebar() {
   const location = useLocation();
+  const { isAdmin } = useAuth();
   const [expandedItems, setExpandedItems] = useState<string[]>(['Settings']);
 
   useEffect(() => {
@@ -161,7 +166,7 @@ export function AppSidebar() {
           
           {isExpanded && (
             <div className="pl-4 space-y-1">
-              {item.children?.map(child => (
+              {item.children?.filter(child => !child.adminOnly || isAdmin).map(child => (
                 <Link
                   key={child.title}
                   to={child.href!}

@@ -78,7 +78,6 @@ export const ViewProformaModal = ({
   onCreateInvoice
 }: ViewProformaModalProps) => {
   const { rate, format } = useCurrency();
-  if (!proforma) return null;
   const formatCurrency = (amount: number) => {
     const documentCurrency = proforma.currency_code || 'KES';
     return format(normalizeInvoiceAmount(Number(amount) || 0, documentCurrency, proforma.exchange_rate, documentCurrency, rate), documentCurrency);
@@ -86,7 +85,7 @@ export const ViewProformaModal = ({
 
   // 🔍 Deduplicate items for display
   const { deduplicatedItems, hasDuplicates, duplicateCount } = useMemo(() => {
-    if (!proforma.proforma_items || proforma.proforma_items.length === 0) {
+    if (!proforma?.proforma_items || proforma.proforma_items.length === 0) {
       return { deduplicatedItems: [], hasDuplicates: false, duplicateCount: 0 };
     }
 
@@ -107,7 +106,9 @@ export const ViewProformaModal = ({
       hasDuplicates: duplicateCount > 0,
       duplicateCount
     };
-  }, [proforma.proforma_items]);
+  }, [proforma?.proforma_items]);
+
+  if (!proforma) return null;
 
   const getStatusBadge = (status: string) => {
     switch (status) {

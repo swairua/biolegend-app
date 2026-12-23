@@ -134,9 +134,8 @@ export default function Invoices() {
   const PAGE_SIZE = 20;
 
   // CRITICAL: Only query data after auth has finished initializing to prevent race condition on page refresh
-  const { data: companies, isLoading: companiesLoading } = authLoading
-    ? { data: undefined, isLoading: true }
-    : useCompanies();
+  const { data: companies, isLoading: isCompaniesQueryLoading } = useCompanies(!authLoading);
+  const companiesLoading = authLoading || isCompaniesQueryLoading;
   const currentCompany = companies?.[0];
 
   // CRITICAL: Only query invoices after auth is ready. Pass undefined for companyId while loading to prevent query

@@ -124,9 +124,8 @@ const [invoicePrefill, setInvoicePrefill] = useState<QuotationInvoicePrefill | n
   // Get current user and company from context
   const { profile, loading: authLoading } = useAuth();
   // CRITICAL: Only query data after auth has finished initializing to prevent race condition on page refresh
-  const { data: companies, isLoading: companiesLoading } = authLoading
-    ? { data: undefined, isLoading: true }
-    : useCompanies();
+  const { data: companies, isLoading: isCompaniesQueryLoading } = useCompanies(!authLoading);
+  const companiesLoading = authLoading || isCompaniesQueryLoading;
   const currentCompany = companies?.[0];
   // CRITICAL: Only query quotations after auth is ready. Pass undefined for companyId while loading to prevent query
   const { data: quotationData, isLoading, error, refetch } = useOptimizedQuotations(authLoading ? undefined : currentCompany?.id, {

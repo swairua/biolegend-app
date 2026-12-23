@@ -258,9 +258,10 @@ export interface LPOItem {
 }
 
 // Companies hooks
-export const useCompanies = () => {
+export const useCompanies = (enabled = true) => {
   return useQuery({
     queryKey: ['companies'],
+    enabled,
     queryFn: async () => {
       const { data, error } = await supabase
         .from('companies')
