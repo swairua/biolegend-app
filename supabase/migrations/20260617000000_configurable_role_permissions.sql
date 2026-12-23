@@ -43,7 +43,7 @@ BEGIN
     END IF;
   ELSIF (NEW.role::text IS DISTINCT FROM OLD.role::text OR NEW.company_id IS DISTINCT FROM OLD.company_id)
     AND NOT public.is_company_admin(OLD.company_id) THEN
-    RAISE EXCEPTION 'Only a company admin can change a user''s role or company';
+    RAISE EXCEPTION 'Only a company admin can change a user role or company';
   END IF;
 
   IF TG_OP = 'UPDATE' AND OLD.role::text = 'admin'
