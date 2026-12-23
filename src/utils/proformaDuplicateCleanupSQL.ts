@@ -44,11 +44,6 @@ export async function cleanupProformaDuplicatesSQL(proformaId: string): Promise<
         seenProducts.add(productId);
       }
     });
-      if (!seenProducts.has(item.product_id)) {
-        keepIds.add(item.id);
-        seenProducts.add(item.product_id);
-      }
-    });
 
     const deleteIds = itemsToKeep
       .filter((item: unknown) => !keepIds.has(item as { id: string }).id)
