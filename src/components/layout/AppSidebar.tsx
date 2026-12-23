@@ -67,6 +67,12 @@ const sidebarItems: SidebarItem[] = [
     ]
   },
   {
+    title: 'Expenses',
+    icon: DollarSign,
+    href: '/expenses',
+    capability: 'expensesRead'
+  },
+  {
     title: 'Inventory',
     icon: Package,
     href: '/inventory',
