@@ -48,9 +48,9 @@ export function ViewInvoiceModal({
   onRecordPayment,
   isSending
 }: ViewInvoiceModalProps) {
-  if (!invoice) return null;
-
   const { rate, format } = useCurrency();
+
+  if (!invoice) return null;
   const formatCurrency = (amount: number) => {
     const invoiceCurrency = invoice?.currency_code || 'KES';
     return format(

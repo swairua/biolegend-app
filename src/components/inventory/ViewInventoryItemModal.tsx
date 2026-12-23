@@ -52,8 +52,6 @@ interface ViewInventoryItemModalProps {
 }
 
 export function ViewInventoryItemModal({ open, onOpenChange, item, onEdit, onRestock }: ViewInventoryItemModalProps) {
-  if (!item) return null;
-
   const getStatusColor = (status: string) => {
     switch (status) {
       case 'in_stock':
@@ -68,6 +66,8 @@ export function ViewInventoryItemModal({ open, onOpenChange, item, onEdit, onRes
   };
 
   const { currency, rate, format } = useCurrency();
+
+  if (!item) return null;
   const formatCurrency = (amount: string | number) => {
     const num = typeof amount === 'string' ? parseFloat(String(amount).replace(/[^0-9.-]+/g, '')) : Number(amount || 0);
     return format(convertAmount(num, 'KES', currency, rate));

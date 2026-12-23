@@ -36,9 +36,9 @@ export function ViewReceiptModal({
   receipt, 
   onDownload
 }: ViewReceiptModalProps) {
-  if (!receipt) return null;
-
   const { rate, format } = useCurrency();
+
+  if (!receipt) return null;
   const formatCurrency = (amount: number) => {
     const documentCurrency = receipt?.currency_code || 'KES';
     return format(

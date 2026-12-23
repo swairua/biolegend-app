@@ -48,8 +48,6 @@ export const ViewLPOModal = ({
   onSendEmail,
   onUpdateStatus
 }: ViewLPOModalProps) => {
-  if (!lpo) return null;
-
   const getStatusBadge = (status: string) => {
     switch (status) {
       case 'draft':
@@ -77,6 +75,8 @@ export const ViewLPOModal = ({
   };
 
   const { currency, rate, format } = useCurrency();
+
+  if (!lpo) return null;
   const formatCurrency = (amount: number) => format(convertAmount(Number(amount) || 0, 'KES', currency, rate));
 
   const handleDownload = () => {
