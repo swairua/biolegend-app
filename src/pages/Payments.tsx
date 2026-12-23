@@ -95,7 +95,7 @@ export default function Payments() {
   const [currentPage, setCurrentPage] = useState(1);
   const PAGE_SIZE = 20;
   const formatCurrency = useFormatCurrency();
-  const [selectedPayment, setSelectedPayment] = useState<any>(null);
+  const [selectedPayment, setSelectedPayment] = useState<Payment | null>(null);
   const [selectedPayments, setSelectedPayments] = useState<Set<string>>(new Set());
   const [paymentToDelete, setPaymentToDelete] = useState<Payment | null>(null);
   const [showDeleteConfirm, setShowDeleteConfirm] = useState(false);
@@ -137,7 +137,7 @@ export default function Payments() {
         payment_method: 'bank_transfer',
         reference_number: paymentNumber,
         notes: 'Test payment'
-      } as any);
+      });
       toast.success('Test payment recorded');
     } catch (e) {
       console.error(e);

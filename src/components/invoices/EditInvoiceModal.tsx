@@ -46,6 +46,7 @@ interface InvoiceItem {
   product_name: string;
   description: string;
   quantity: number;
+  stock_quantity?: number;
   unit_price: number;
   discount_percentage: number;
   discount_before_vat?: number;
@@ -275,9 +276,9 @@ export function EditInvoiceModal({ open, onOpenChange, onSuccess, invoice }: Edi
     const discount = discountPercentage ?? item.discount_percentage;
     const tax = taxPercentage ?? item.tax_percentage;
 
-    let subtotal = qty * price;
-    let discountAmount = subtotal * (discount / 100);
-    let afterDiscount = subtotal - discountAmount;
+    const subtotal = qty * price;
+    const discountAmount = subtotal * (discount / 100);
+    const afterDiscount = subtotal - discountAmount;
 
     let taxAmount = 0;
     let lineTotal = 0;
@@ -297,11 +298,16 @@ export function EditInvoiceModal({ open, onOpenChange, onSuccess, invoice }: Edi
 
   const addItem = (product: any) => {
     const existingItem = items.find(item => item.product_id === product.id);
-    
+    const availableStockRaw = (product as any).stock_quantity;
+    const availableStock = Number(availableStockRaw ?? 0);
+    const hasStockInfo = availableStockRaw !== undefined && availableStockRaw !== null;
     if (existingItem) {
-      updateItemQuantity(existingItem.id, existingItem.quantity + 1);
+      const nextQty = existingItem.quantity + 1;
+      if (hasStockInfo && nextQty > availableStock) toast.warning(`"${product.name}" quantity (${nextQty}) exceeds available stock (${availableStock}).`);
+      updateItemQuantity(existingItem.id, nextQty);
       return;
     }
+    if (hasStockInfo && availableStock <= 0) toast.warning(`"${product.name}" is out of stock (available: ${availableStock}).`);
 
     const unitPrice = currencyCode === 'USD' && exchangeRate > 1 ? (product.selling_price || 0) / exchangeRate : (product.selling_price || 0);
     const newItem: InvoiceItem = {
@@ -316,7 +322,8 @@ export function EditInvoiceModal({ open, onOpenChange, onSuccess, invoice }: Edi
       tax_percentage: 0,
       tax_amount: 0,
       tax_inclusive: false,
-      line_total: unitPrice
+      line_total: unitPrice,
+      stock_quantity: (product as any).stock_quantity
     };
 
     const { lineTotal, taxAmount } = calculateLineTotal(newItem);
@@ -335,6 +342,11 @@ export function EditInvoiceModal({ open, onOpenChange, onSuccess, invoice }: Edi
 
     setItems(items.map(item => {
       if (item.id === itemId) {
+        const sq = item.stock_quantity;
+        const hasStockInfo = sq !== undefined && sq !== null;
+        if (hasStockInfo && item.product_id && quantity > Number(sq)) {
+          toast.warning(`"${item.product_name}" quantity (${quantity}) exceeds available stock (${Number(sq)}).`);
+        }
         const { lineTotal, taxAmount } = calculateLineTotal(item, quantity);
         return { ...item, quantity, line_total: lineTotal, tax_amount: taxAmount };
       }
@@ -464,6 +476,12 @@ export function EditInvoiceModal({ open, onOpenChange, onSuccess, invoice }: Edi
   const balanceDue = totalAmount - (invoice?.paid_amount || 0);
 
   const handleSubmit = async () => {
+    const stockIssues = items.filter(item => item.product_id && item.stock_quantity !== undefined && item.stock_quantity !== null && Number(item.quantity) > Number(item.stock_quantity ?? 0));
+    if (stockIssues.length > 0) {
+      const names = stockIssues.map(i => `${i.product_name} (need ${i.quantity}, available ${Number(i.stock_quantity ?? 0)})`).slice(0,3).join('; ');
+      toast.error(`Insufficient stock: ${names}${stockIssues.length > 3 ? '...' : ''}`);
+      return;
+    }
     if (!selectedCustomerId) {
       toast.error('Please select a customer');
       return;

@@ -4,6 +4,7 @@ import { TooltipProvider } from "@/components/ui/tooltip";
 import { Routes, Route } from "react-router-dom";
 import { enableResizeObserverErrorSuppression } from "@/utils/resizeObserverErrorHandler";
 import { useEffect } from "react";
+import { CAPABILITIES } from "@/utils/permissions";
 import { Layout } from "@/components/layout/Layout";
 import { ProtectedRoute } from "@/components/auth/ProtectedRoute";
 import { EnhancedLogin } from "@/components/auth/EnhancedLogin";
@@ -22,9 +23,13 @@ import StatementOfAccounts from "./pages/reports/StatementOfAccounts";
 import CompanySettings from "./pages/settings/CompanySettings";
 import UserManagement from "./pages/settings/UserManagement";
 import LoyaltySettings from "./pages/settings/LoyaltySettings";
+import RoleManagement from "./pages/roles/RoleManagement";
 import RemittanceAdvice from "./pages/RemittanceAdvice";
 import LPOs from "./pages/LPOs";
 import CreditNotes from "./pages/CreditNotes";
+import Expenses from "./pages/Expenses";
+import AccountingPeriods from "./pages/settings/AccountingPeriods";
+import ProfitAndLoss from "./pages/reports/ProfitAndLoss";
 import NotFound from "./pages/NotFound";
 import PaymentSynchronizationPage from "./pages/PaymentSynchronization";
 import OptimizedInventory from "./pages/OptimizedInventory";
@@ -67,7 +72,7 @@ const App = () => {
           <Route 
             path="/quotations" 
             element={
-              <ProtectedRoute>
+              <ProtectedRoute allowedRoles={CAPABILITIES.quotations}>
                 <Quotations />
               </ProtectedRoute>
             } 
@@ -75,7 +80,7 @@ const App = () => {
           <Route 
             path="/quotations/new" 
             element={
-              <ProtectedRoute>
+              <ProtectedRoute allowedRoles={CAPABILITIES.quotations}>
                 <Quotations />
               </ProtectedRoute>
             } 
@@ -83,7 +88,7 @@ const App = () => {
           <Route 
             path="/customers" 
             element={
-              <ProtectedRoute>
+              <ProtectedRoute allowedRoles={CAPABILITIES.customers}>
                 <Customers />
               </ProtectedRoute>
             } 
@@ -91,7 +96,7 @@ const App = () => {
           <Route 
             path="/customers/new" 
             element={
-              <ProtectedRoute>
+              <ProtectedRoute allowedRoles={CAPABILITIES.customers}>
                 <Customers />
               </ProtectedRoute>
             } 
@@ -222,12 +227,20 @@ const App = () => {
               </ProtectedRoute>
             } 
           />
+          <Route
+            path="/expenses"
+            element={
+              <ProtectedRoute allowedRoles={CAPABILITIES.expensesRead}>
+                <Expenses />
+              </ProtectedRoute>
+            }
+          />
 
           {/* Reports */}
           <Route 
             path="/reports/sales" 
             element={
-              <ProtectedRoute>
+              <ProtectedRoute allowedRoles={CAPABILITIES.reports}>
                 <SalesReports />
               </ProtectedRoute>
             } 
@@ -235,7 +248,7 @@ const App = () => {
           <Route 
             path="/reports/inventory" 
             element={
-              <ProtectedRoute>
+              <ProtectedRoute allowedRoles={CAPABILITIES.reports}>
                 <InventoryReports />
               </ProtectedRoute>
             } 
@@ -243,17 +256,25 @@ const App = () => {
           <Route 
             path="/reports/statements" 
             element={
-              <ProtectedRoute>
+              <ProtectedRoute allowedRoles={CAPABILITIES.reports}>
                 <StatementOfAccounts />
               </ProtectedRoute>
             } 
+          />
+          <Route
+            path="/reports/profit-loss"
+            element={
+              <ProtectedRoute allowedRoles={CAPABILITIES.reports}>
+                <ProfitAndLoss />
+              </ProtectedRoute>
+            }
           />
 
           {/* Settings */}
           <Route
             path="/settings/company"
             element={
-              <ProtectedRoute>
+              <ProtectedRoute allowedRoles={CAPABILITIES.settingsCompany}>
                 <CompanySettings />
               </ProtectedRoute>
             }
@@ -261,7 +282,7 @@ const App = () => {
           <Route
             path="/settings/users"
             element={
-              <ProtectedRoute>
+              <ProtectedRoute allowedRoles={CAPABILITIES.userManagement}>
                 <UserManagement />
               </ProtectedRoute>
             }
@@ -269,8 +290,24 @@ const App = () => {
           <Route
             path="/settings/loyalty"
             element={
-              <ProtectedRoute>
+              <ProtectedRoute allowedRoles={CAPABILITIES.loyaltySettings}>
                 <LoyaltySettings />
+              </ProtectedRoute>
+            }
+          />
+          <Route
+            path="/settings/accounting-periods"
+            element={
+              <ProtectedRoute allowedRoles={CAPABILITIES.accountingPeriods}>
+                <AccountingPeriods />
+              </ProtectedRoute>
+            }
+          />
+          <Route
+            path="/settings/roles"
+            element={
+              <ProtectedRoute allowedRoles={CAPABILITIES.roleManagement}>
+                <RoleManagement />
               </ProtectedRoute>
             }
           />

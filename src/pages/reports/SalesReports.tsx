@@ -41,8 +41,10 @@ import { useCustomers, useProducts } from '@/hooks/useDatabase';
 import { useInvoicesFixed as useInvoices } from '@/hooks/useInvoicesFixed';
 import { useCurrentCompanyId } from '@/contexts/CompanyContext';
 import { toast } from 'sonner';
+import { useCurrentCompany } from '@/contexts/CompanyContext';
 import { useCurrency } from '@/contexts/CurrencyContext';
 import { normalizeInvoiceAmount } from '@/utils/currency';
+import { exportReportToExcel, exportReportToPDF } from '@/utils/reportExport';
 
 export default function SalesReports() {
   const [dateRange, setDateRange] = useState('last_30_days');
@@ -51,6 +53,7 @@ export default function SalesReports() {
   const [endDate, setEndDate] = useState('');
 
   const companyId = useCurrentCompanyId();
+  const { currentCompany } = useCurrentCompany();
   const { currency, rate, format } = useCurrency();
 
   const { data: invoices, isLoading: invoicesLoading, error: invoicesError } = useInvoices(companyId);
@@ -248,21 +251,55 @@ export default function SalesReports() {
 
   const stats = calculateStats();
 
-  const handleExport = () => {
+  const getPeriodLabel = () => {
+    if (startDate && endDate) return `${dateRange.replace(/_/g, ' ')} (${startDate} to ${endDate})`;
+    return dateRange.replace(/_/g, ' ');
+  };
+
+  const buildSalesExport = () => {
     const filteredInvoices = getFilteredInvoices();
-    const reportData = {
-      dateRange,
-      startDate,
-      endDate,
-      totalSales: filteredInvoices.reduce((sum, inv) => sum + normalizeInvoiceAmount(inv.total_amount || 0, (inv as any).currency_code as any, (inv as any).exchange_rate as any, currency, rate), 0),
-      totalInvoices: filteredInvoices.length,
-      topProducts: topProductsData,
-      topCustomers: topCustomersData,
-      monthlySales: monthlySalesData
+    const totalSales = filteredInvoices.reduce((sum, inv) => sum + normalizeInvoiceAmount(inv.total_amount || 0, (inv as any).currency_code as any, (inv as any).exchange_rate as any, currency, rate), 0);
+    const periodLabel = getPeriodLabel();
+    const company = {
+      name: currentCompany?.name || 'Biolegend Scientific Ltd',
+      address: currentCompany?.address || undefined,
+      city: currentCompany?.city || undefined,
+      country: currentCompany?.country || undefined,
+      phone: currentCompany?.phone || undefined,
+      email: currentCompany?.email || undefined,
+      tax_number: currentCompany?.tax_number || undefined,
+      logo_url: (currentCompany as any)?.logo_url || '/logo.png',
     };
-    
-    console.log('Export data:', reportData);
-    toast.success('Sales report exported successfully!');
+    return { filteredInvoices, totalSales, periodLabel, company };
+  };
+
+  const handleExportPDF = () => {
+    const { totalSales, periodLabel, company } = buildSalesExport();
+    exportReportToPDF({
+      title: 'Sales Report',
+      company,
+      periodLabel,
+      summary: [
+        { label: 'Total Sales', value: format(totalSales) },
+        { label: 'Total Invoices', value: String(stats.totalInvoices) },
+        { label: 'Average Invoice', value: format(stats.averageInvoice) },
+        { label: 'Active Customers', value: String(stats.activeCustomers) },
+      ],
+      tables: [
+        { title: 'Monthly Sales', columns: [{header:'Month',key:'month'},{header:'Sales',key:'sales'},{header:'Invoices',key:'invoices'}], rows: monthlySalesData.map((r:any)=>({month:r.month,sales:format(Number(r.sales||0)),invoices:r.invoices})) },
+        { title: 'Top Products', columns: [{header:'Product',key:'name'},{header:'Sales',key:'sales'},{header:'Quantity',key:'quantity'}], rows: topProductsData.map((r:any)=>({name:r.name,sales:format(Number(r.sales||0)),quantity:r.quantity})) },
+        { title: 'Top Customers', columns: [{header:'Customer',key:'name'},{header:'Sales',key:'sales'},{header:'Invoices',key:'invoices'}], rows: topCustomersData.map((r:any)=>({name:r.name,sales:format(Number(r.sales||0)),invoices:r.invoices})) },
+      ],
+    });
+  };
+
+  const handleExportExcel = () => {
+    const { periodLabel, company } = buildSalesExport();
+    exportReportToExcel(`sales-report-${periodLabel.replace(/[^a-z0-9]+/gi,'-').toLowerCase()}`, [
+      { title: 'Monthly Sales', columns: [{header:'Month',key:'month'},{header:'Sales',key:'sales'},{header:'Invoices',key:'invoices'}], rows: monthlySalesData.map((r:any)=>({month:r.month,sales:Number(r.sales||0),invoices:r.invoices})) },
+      { title: 'Top Products', columns: [{header:'Product',key:'name'},{header:'Sales',key:'sales'},{header:'Quantity',key:'quantity'}], rows: topProductsData.map((r:any)=>({name:r.name,sales:Number(r.sales||0),quantity:r.quantity})) },
+      { title: 'Top Customers', columns: [{header:'Customer',key:'name'},{header:'Sales',key:'sales'},{header:'Invoices',key:'invoices'}], rows: topCustomersData.map((r:any)=>({name:r.name,sales:Number(r.sales||0),invoices:r.invoices})) },
+    ], { title: 'Sales Report', periodLabel, company });
   };
 
   const handleDateRangeChange = (value: string) => {
@@ -355,17 +392,20 @@ export default function SalesReports() {
               <SelectItem value="custom">Custom range</SelectItem>
             </SelectContent>
           </Select>
-          <Button variant="outline" onClick={handleExport}>
+          <Button variant="outline" onClick={handleExportPDF}>
             <Download className="h-4 w-4 mr-2" />
-            Export
+            Export PDF
+          </Button>
+          <Button variant="outline" onClick={handleExportExcel}>
+            <Download className="h-4 w-4 mr-2" />
+            Export Excel
           </Button>
         </div>
       </div>
 
       {/* Custom Date Range */}
       {dateRange === 'custom' && (
-        <Card>
-          <CardContent className="pt-6">
+        <Card className="min-w-0"><CardContent className="pt-6">
             <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
               <div className="space-y-2">
                 <Label htmlFor="start_date">Start Date</Label>
@@ -391,53 +431,49 @@ export default function SalesReports() {
       )}
 
       {/* Stats Cards */}
-      <div className="grid gap-4 md:grid-cols-4">
-        <Card>
-          <CardContent className="pt-6">
+      <div className="grid gap-4 grid-cols-1 sm:grid-cols-2 xl:grid-cols-4">
+        <Card className="min-w-0"><CardContent className="pt-6">
             <div className="flex items-center space-x-2">
               <DollarSign className="h-8 w-8 text-success" />
               <div>
                 <p className="text-sm font-medium text-muted-foreground">Daily Sales</p>
-                <p className="text-2xl font-bold text-success">{format(stats.dailySales)}</p>
+                <p className="text-xl sm:text-2xl font-bold text-success break-words leading-tight">{format(stats.dailySales)}</p>
                 <p className="text-xs text-success">Today's revenue</p>
               </div>
             </div>
           </CardContent>
         </Card>
         
-        <Card>
-          <CardContent className="pt-6">
+        <Card className="min-w-0"><CardContent className="pt-6">
             <div className="flex items-center space-x-2">
               <TrendingUp className="h-8 w-8 text-primary" />
               <div>
                 <p className="text-sm font-medium text-muted-foreground">Monthly Sales</p>
-                <p className="text-2xl font-bold text-primary">{format(stats.monthlySales)}</p>
+                <p className="text-xl sm:text-2xl font-bold text-primary break-words leading-tight">{format(stats.monthlySales)}</p>
                 <p className="text-xs text-success">Last 30 days</p>
               </div>
             </div>
           </CardContent>
         </Card>
 
-        <Card>
-          <CardContent className="pt-6">
+        <Card className="min-w-0"><CardContent className="pt-6">
             <div className="flex items-center space-x-2">
               <BarChart3 className="h-8 w-8 text-success" />
               <div>
                 <p className="text-sm font-medium text-muted-foreground">Yearly Sales</p>
-                <p className="text-2xl font-bold text-success">{format(stats.yearlySales)}</p>
+                <p className="text-xl sm:text-2xl font-bold text-success break-words leading-tight">{format(stats.yearlySales)}</p>
                 <p className="text-xs text-success">This year</p>
               </div>
             </div>
           </CardContent>
         </Card>
 
-        <Card>
-          <CardContent className="pt-6">
+        <Card className="min-w-0"><CardContent className="pt-6">
             <div className="flex items-center space-x-2">
               <ShoppingCart className="h-8 w-8 text-blue-500" />
               <div>
                 <p className="text-sm font-medium text-muted-foreground">Total Invoices</p>
-                <p className="text-2xl font-bold text-blue-500">{stats.totalInvoices}</p>
+                <p className="text-xl sm:text-2xl font-bold text-blue-500 break-words leading-tight">{stats.totalInvoices}</p>
                 <p className="text-xs text-muted-foreground">All time</p>
               </div>
             </div>
@@ -607,7 +643,7 @@ export default function SalesReports() {
       )}
 
       {/* Summary Stats */}
-      <div className="grid gap-4 md:grid-cols-3">
+      <div className="grid gap-4 grid-cols-1 sm:grid-cols-2 xl:grid-cols-3">
         <Card>
           <CardHeader>
             <CardTitle className="flex items-center gap-2">

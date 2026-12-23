@@ -37,7 +37,13 @@ export async function cleanupProformaDuplicatesSQL(proformaId: string): Promise<
     const keepIds = new Set<string>();
     const seenProducts = new Set<string>();
 
-    itemsToKeep.forEach((item: any) => {
+    itemsToKeep.forEach((item: unknown) => {
+      const productId = (item as { product_id: string }).product_id;
+      if (!seenProducts.has(productId)) {
+        keepIds.add(item.id as string);
+        seenProducts.add(productId);
+      }
+    });
       if (!seenProducts.has(item.product_id)) {
         keepIds.add(item.id);
         seenProducts.add(item.product_id);
@@ -45,8 +51,8 @@ export async function cleanupProformaDuplicatesSQL(proformaId: string): Promise<
     });
 
     const deleteIds = itemsToKeep
-      .filter((item: any) => !keepIds.has(item.id))
-      .map((item: any) => item.id);
+      .filter((item: unknown) => !keepIds.has(item as { id: string }).id)
+      .map((item: unknown) => item.id as string);
 
     console.log('📊 Cleanup Plan:', {
       totalItems: itemsToKeep.length,

@@ -200,7 +200,7 @@ export const useCreateProforma = () => {
 
       // Create the proforma invoice (retry without valid_until if column missing)
       let proformaData;
-      let { data: firstData, error: proformaError } = await supabase
+      const { data: firstData, error: proformaError } = await supabase
         .from('proforma_invoices')
         .insert([proformaWithTotals])
         .select()
@@ -258,7 +258,7 @@ export const useCreateProforma = () => {
           line_total: item.line_total,
         }));
 
-        let { error: itemsError } = await supabase
+        const { error: itemsError } = await supabase
           .from('proforma_items')
           .insert(proformaItemsFull);
 

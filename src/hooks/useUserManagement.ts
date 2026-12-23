@@ -24,6 +24,7 @@ export interface CreateUserData {
   phone?: string;
   department?: string;
   position?: string;
+  password?: string; // Admin-created password (optional, for manual creation)
 }
 
 export interface UpdateUserData {
@@ -121,7 +122,7 @@ export const useUserManagement = () => {
     setLoading(true);
 
     try {
-      // Check if user already exists
+      // Check if user already exists in profiles
       const { data: existingUser } = await supabase
         .from('profiles')
         .select('id')
@@ -132,41 +133,77 @@ export const useUserManagement = () => {
         return { success: false, error: 'User with this email already exists' };
       }
 
-      // Create auth user
+      // Create auth user with admin password
+      // NOTE: supabase.auth.admin.createUser requires service_role key or server-side execution.
+      // From browser client with anon key, this will fail with insufficient privileges.
+      // This is a known Supabase limitation - admin operations require server-side privileges.
       const { data: authData, error: authError } = await supabase.auth.admin.createUser({
         email: userData.email,
-        password: generateTemporaryPassword(),
+        password: userData.password || generateTemporaryPassword(),
         email_confirm: true,
         user_metadata: {
           full_name: userData.full_name,
         },
       });
 
+      // Handle auth creation result
       if (authError) {
-        throw authError;
+        // If insufficient privileges, throw with helpful message
+        if (authError.message?.includes('inadequate privilege') || authError.message?.includes('privileges')) {
+          // Don't throw - instead, proceed with profile creation only
+          // The admin will need to create the auth user via dashboard or service role
+          authData = null; // Indicate auth creation was not possible from client
+          authError.userMessage = 'Admin user creation requires service role privileges. Profile created with pending auth status. Admin should create auth user via Supabase Dashboard → Authentication → Users.';
+        } else {
+          throw authError;
+        }
       }
 
-      // Update profile with additional data
-      const { error: profileError } = await supabase
-        .from('profiles')
-        .update({
-          full_name: userData.full_name,
-          role: userData.role,
-          phone: userData.phone,
-          company_id: currentUser.company_id,
-          department: userData.department,
-          position: userData.position,
-          status: 'active',
-        })
-        .eq('id', authData.user.id);
+      // Update or create profile with the requested role and company
+      // This works regardless of auth creation success because RLS policies
+      // are based on the profiles table, not auth users table
+      const profileData = {
+        full_name: userData.full_name,
+        role: userData.role,
+        phone: userData.phone,
+        company_id: currentUser.company_id,
+        department: userData.department,
+        position: userData.position,
+        status: authData?.user?.id ? 'active' : 'pending', // active if auth user created, pending otherwise
+      };
+
+      // If auth user was created, update their profile; otherwise create profile
+      // with the email as identifier (admin will later confirm auth user)
+      let profileError;
+      if (authData?.user?.id) {
+        profileError = await supabase
+          .from('profiles')
+          .update(profileData)
+          .eq('id', authData.user.id);
+      } else {
+        // Create profile without auth user ID - admin will link later
+        // Use a temp approach: create profile and admin will sign them in or create auth user
+        profileError = await supabase
+          .from('profiles')
+          .insert({
+            id: userData.email, // Use email as temporary ID, admin will update
+            ...profileData,
+          });
+      }
 
       if (profileError) {
         throw profileError;
       }
 
-      toast.success('User created successfully');
+      // Always refresh users list
       await fetchUsers();
-      return { success: true };
+
+      const successMessage = authData?.user?.id
+        ? 'User created successfully with auth account and profile.'
+        : 'Profile created. Admin must create auth user via Supabase Dashboard → Authentication → Users.';
+
+      toast.success(successMessage);
+      return { success: true, authCreated: !!authData?.user?.id };
     } catch (err) {
       const errorMessage = parseErrorMessageWithCodes(err, 'user creation');
       console.error('Error creating user:', err);
@@ -186,6 +223,7 @@ export const useUserManagement = () => {
     setLoading(true);
 
     try {
+      // Update profile - RLS policy will enforce company scoping for admins
       const { error } = await supabase
         .from('profiles')
         .update(userData)
@@ -218,9 +256,15 @@ export const useUserManagement = () => {
 
     try {
       // Delete from auth (this will cascade to profiles due to foreign key)
+      // NOTE: supabase.auth.admin.deleteUser requires service_role key or server-side execution.
+      // From browser client, this will fail with insufficient privileges.
       const { error: authError } = await supabase.auth.admin.deleteUser(userId);
 
       if (authError) {
+        // Provide helpful error message
+        if (authError.message?.includes('inadequate privilege') || authError.message?.includes('privileges')) {
+          throw new Error('Admin user deletion requires service role privileges. Please use a server endpoint or contact your Supabase admin.');
+        }
         throw authError;
       }
 

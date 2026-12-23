@@ -69,11 +69,22 @@ export default function Proforma() {
   const [showCreateModal, setShowCreateModal] = useState(false);
   const [showEditModal, setShowEditModal] = useState(false);
   const [showViewModal, setShowViewModal] = useState(false);
-  const [selectedProforma, setSelectedProforma] = useState<any>(null);
+  const [selectedProforma, setSelectedProforma] = useState<ProformaWithItems | null>(null);
   const [searchTerm, setSearchTerm] = useState('');
   const [showCreateInvoiceModal, setShowCreateInvoiceModal] = useState(false);
-  const [invoicePrefill, setInvoicePrefill] = useState<{ customer: any | null; items: any[]; notes?: string; terms?: string; invoiceDate?: string; dueDate?: string; currencyCode?: 'KES' | 'USD'; exchangeRate?: number; fxDate?: string } | null>(null);
-  const [proformaToDelete, setProformaToDelete] = useState<any>(null);
+  interface InvoicePrefill {
+  customer: { name: string; email?: string } | null;
+  items: { id: string; product_name: string; quantity: number; unit_price: number }[];
+  notes?: string;
+  terms?: string;
+  invoiceDate?: string;
+  dueDate?: string;
+  currencyCode?: 'KES' | 'USD';
+  exchangeRate?: number;
+  fxDate?: string;
+}
+const [invoicePrefill, setInvoicePrefill] = useState<InvoicePrefill | null>(null);
+  const [proformaToDelete, setProformaToDelete] = useState<ProformaWithItems | null>(null);
   const [showDeleteConfirm, setShowDeleteConfirm] = useState(false);
   const [showRepairPanel, setShowRepairPanel] = useState(false);
   const [showRLSFixer, setShowRLSFixer] = useState(false);
@@ -166,9 +177,9 @@ export default function Proforma() {
         status: proforma.status,
         notes: proforma.notes || '',
         terms_and_conditions: proforma.terms_and_conditions || 'Payment required before goods are delivered.',
-        currency_code: (proforma as any).currency_code,
-        exchange_rate: (proforma as any).exchange_rate,
-        fx_date: (proforma as any).fx_date,
+        currency_code: proforma.currency_code,
+        exchange_rate: proforma.exchange_rate,
+        fx_date: proforma.fx_date,
       };
 
       // Get current company details for PDF
@@ -507,10 +518,10 @@ export default function Proforma() {
                 size="sm"
                 onClick={async () => {
                   const res = await ensureProformaSchema();
-                  if ((res as any)?.success) {
+                  if (res?.success) {
                     toast.success('Proforma schema harmonized');
                   } else {
-                    toast.error(`Schema fix failed: ${(res as any)?.error || 'Unknown error'}`);
+                    toast.error(`Schema fix failed: ${res?.error || 'Unknown error'}`);
                   }
                 }}
               >

@@ -64,7 +64,7 @@ interface Quotation {
   valid_until?: string;
   total_amount: number;
   status: 'draft' | 'sent' | 'accepted' | 'rejected' | 'expired' | 'converted';
-  quotation_items?: any[];
+  quotation_items?: unknown[];
   subtotal?: number;
   tax_amount?: number;
   notes?: string;
@@ -104,7 +104,17 @@ export default function Quotations() {
   const [showEditModal, setShowEditModal] = useState(false);
   const [selectedQuotation, setSelectedQuotation] = useState<Quotation | null>(null);
   const [showCreateInvoiceModal, setShowCreateInvoiceModal] = useState(false);
-  const [invoicePrefill, setInvoicePrefill] = useState<{ customer: any | null; items: any[]; notes?: string; terms?: string; invoiceDate?: string; dueDate?: string; currencyCode?: 'KES' | 'USD'; exchangeRate?: number } | null>(null);
+  interface QuotationInvoicePrefill {
+  customer: { name: string; email?: string } | null;
+  items: { id: string; product_name: string; quantity: number; unit_price: number }[];
+  notes?: string;
+  terms?: string;
+  invoiceDate?: string;
+  dueDate?: string;
+  currencyCode?: 'KES' | 'USD';
+  exchangeRate?: number;
+}
+const [invoicePrefill, setInvoicePrefill] = useState<QuotationInvoicePrefill | null>(null);
   const [quotationToDelete, setQuotationToDelete] = useState<Quotation | null>(null);
   const [showDeleteConfirm, setShowDeleteConfirm] = useState(false);
   const [currentPage, setCurrentPage] = useState(1);
@@ -140,7 +150,7 @@ export default function Quotations() {
       // Quotation was created with USD but stored with wrong currency_code
       effectiveCurrency = 'USD';
     }
-    return format(Number(amount) || 0, effectiveCurrency as any);
+    return format(Number(amount) || 0, effectiveCurrency);
   };
 
   const filteredQuotations = quotations?.filter(quotation =>
@@ -296,7 +306,18 @@ export default function Quotations() {
         return;
       }
 
-      const items = (quotation.quotation_items || []).map((qi: any, idx: number) => ({
+      interface QuotationItem {
+  id: string;
+  product_name: string;
+  quantity: number;
+  unit_price: number;
+  discount_percentage: number;
+  tax_percentage: number;
+  tax_amount: number;
+  tax_inclusive: boolean;
+  line_total: number;
+}
+const items = (quotation.quotation_items || []).map((qi: QuotationItem, idx: number) => ({
         id: `q-${idx}`,
         product_id: qi.product_id || undefined,
         product_name: qi.product_name || qi.products?.name || 'Item',

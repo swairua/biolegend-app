@@ -79,7 +79,7 @@ interface Invoice {
   paid_amount: number;
   balance_due: number;
   status: 'draft' | 'sent' | 'paid' | 'partial' | 'overdue';
-  invoice_items?: any[];
+  invoice_items?: unknown[];
   currency_code?: 'KES' | 'USD';
   exchange_rate?: number;
   fx_date?: string;
@@ -765,13 +765,13 @@ export default function Invoices() {
                       {new Date(invoice.due_date).toLocaleDateString()}
                     </TableCell>
                     <TableCell className="font-semibold">
-                      {displayAmount(invoice.total_amount || 0, invoice.currency_code as any, invoice.exchange_rate as any)}
+                      {displayAmount(invoice.total_amount || 0, invoice.currency_code, invoice.exchange_rate)}
                     </TableCell>
                     <TableCell className="text-success">
-                      {displayAmount(invoice.paid_amount || 0, invoice.currency_code as any, invoice.exchange_rate as any)}
+                      {displayAmount(invoice.paid_amount || 0, invoice.currency_code, invoice.exchange_rate)}
                     </TableCell>
                     <TableCell className={`font-medium ${(invoice.balance_due || 0) > 0 ? 'text-destructive' : 'text-success'}`}>
-                      {displayAmount(invoice.balance_due || 0, invoice.currency_code as any, invoice.exchange_rate as any)}
+                      {displayAmount(invoice.balance_due || 0, invoice.currency_code, invoice.exchange_rate)}
                     </TableCell>
                     <TableCell>
                       {(invoice.earned_points || 0) > 0 && (

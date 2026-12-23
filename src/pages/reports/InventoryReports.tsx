@@ -52,12 +52,15 @@ import {
 import { useProducts, useStockMovements } from '@/hooks/useDatabase';
 import { toast } from 'sonner';
 import { useCurrency } from '@/contexts/CurrencyContext';
+import { useCurrentCompany } from '@/contexts/CompanyContext';
+import { exportReportToExcel, exportReportToPDF } from '@/utils/reportExport';
 
 // No sample data - using real database data only
 
 export default function InventoryReports() {
   const [dateRange, setDateRange] = useState('last_30_days');
   const [reportType, setReportType] = useState('overview');
+  const { currentCompany } = useCurrentCompany();
   const [searchTerm, setSearchTerm] = useState('');
   const [categoryFilter, setCategoryFilter] = useState('all');
   const [currentTurnoverPage, setCurrentTurnoverPage] = useState(1);
@@ -214,8 +217,85 @@ export default function InventoryReports() {
   const alertsEndIndex = alertsStartIndex + PAGE_SIZE;
   const filteredProducts = allFilteredProducts.slice(alertsStartIndex, alertsEndIndex);
 
-  const handleExport = () => {
-    toast.success('Inventory report exported successfully!');
+  const getInventoryPeriodLabel = () => {
+    const now = new Date();
+    let start = new Date();
+    if (dateRange === 'last_7_days') start.setDate(now.getDate() - 7);
+    else if (dateRange === 'last_30_days') start.setDate(now.getDate() - 30);
+    else if (dateRange === 'last_90_days') start.setDate(now.getDate() - 90);
+    else if (dateRange === 'this_year') start = new Date(now.getFullYear(), 0, 1);
+    else return dateRange.replace(/_/g, ' ');
+    return `${dateRange.replace(/_/g,' ')} (${start.toISOString().slice(0,10)} to ${now.toISOString().slice(0,10)})`;
+  };
+
+  const handleExportPDF = () => {
+    const company = {
+      name: currentCompany?.name || 'Biolegend Scientific Ltd',
+      address: currentCompany?.address || undefined,
+      city: currentCompany?.city || undefined,
+      country: currentCompany?.country || undefined,
+      phone: currentCompany?.phone || undefined,
+      email: currentCompany?.email || undefined,
+      tax_number: currentCompany?.tax_number || undefined,
+      logo_url: (currentCompany as any)?.logo_url || '/logo.png',
+    };
+    const stockRows = (products || []).map((p: any) => ({
+      product: p.name,
+      code: p.product_code || '',
+      stock: p.stock_quantity ?? 0,
+      reorder: p.reorder_point ?? 0,
+      unit: p.unit_of_measure || '',
+    }));
+    const movementRows = (stockMovementData || []).map((r: any) => ({
+      month: r.month || r.name || '',
+      in: r.in ?? r.stockIn ?? r.inbound ?? 0,
+      out: r.out ?? r.stockOut ?? r.outbound ?? 0,
+      net: r.net ?? r.balance ?? '',
+    }));
+    exportReportToPDF({
+      title: 'Inventory Report',
+      company,
+      periodLabel: getInventoryPeriodLabel(),
+      summary: [
+        { label: 'Products', value: String((products || []).length) },
+        { label: 'Low Stock Items', value: String((products || []).filter((p:any)=>(p.stock_quantity||0) <= (p.reorder_point||0)).length) },
+        { label: 'Stock Movements', value: String((stockMovementData || []).length) },
+      ],
+      tables: [
+        { title: 'Stock Summary', columns: [{header:'Product',key:'product'},{header:'Code',key:'code'},{header:'Stock Qty',key:'stock'},{header:'Reorder Point',key:'reorder'},{header:'Unit',key:'unit'}], rows: stockRows.slice(0,200) },
+        { title: 'Stock Movement (period summary)', columns: [{header:'Period',key:'month'},{header:'In',key:'in'},{header:'Out',key:'out'},{header:'Net/Balance',key:'net'}], rows: movementRows },
+      ],
+    });
+  };
+
+  const handleExportExcel = () => {
+    const company = {
+      name: currentCompany?.name || 'Biolegend Scientific Ltd',
+      address: currentCompany?.address || undefined,
+      city: currentCompany?.city || undefined,
+      country: currentCompany?.country || undefined,
+      phone: currentCompany?.phone || undefined,
+      email: currentCompany?.email || undefined,
+      tax_number: currentCompany?.tax_number || undefined,
+      logo_url: (currentCompany as any)?.logo_url || '/logo.png',
+    };
+    const stockRows = (products || []).map((p: any) => ({
+      product: p.name,
+      code: p.product_code || '',
+      stock: p.stock_quantity ?? 0,
+      reorder: p.reorder_point ?? 0,
+      unit: p.unit_of_measure || '',
+    }));
+    const movementRows = (stockMovementData || []).map((r: any) => ({
+      month: r.month || r.name || '',
+      in: r.in ?? r.stockIn ?? r.inbound ?? 0,
+      out: r.out ?? r.stockOut ?? r.outbound ?? 0,
+      net: r.net ?? r.balance ?? '',
+    }));
+    exportReportToExcel(`inventory-report-${dateRange}`, [
+      { title: 'Stock Summary', columns: [{header:'Product',key:'product'},{header:'Code',key:'code'},{header:'Stock Qty',key:'stock'},{header:'Reorder Point',key:'reorder'},{header:'Unit',key:'unit'}], rows: stockRows },
+      { title: 'Stock Movement (period summary)', columns: [{header:'Period',key:'month'},{header:'In',key:'in'},{header:'Out',key:'out'},{header:'Net/Balance',key:'net'}], rows: movementRows },
+    ], { title: 'Inventory Report', periodLabel: getInventoryPeriodLabel(), company });
   };
 
   const handleGenerateReorderReport = () => {
@@ -244,61 +324,61 @@ export default function InventoryReports() {
             <AlertTriangle className="h-4 w-4 mr-2" />
             Reorder Report
           </Button>
-          <Button variant="outline" onClick={handleExport}>
+          <Button variant="outline" onClick={handleExportPDF}>
             <Download className="h-4 w-4 mr-2" />
-            Export
+            Export PDF
+          </Button>
+          <Button variant="outline" onClick={handleExportExcel}>
+            <Download className="h-4 w-4 mr-2" />
+            Export Excel
           </Button>
         </div>
       </div>
 
       {/* Stats Cards */}
-      <div className="grid gap-4 md:grid-cols-4">
-        <Card>
-          <CardContent className="pt-6">
+      <div className="grid gap-4 grid-cols-1 sm:grid-cols-2 xl:grid-cols-4">
+        <Card className="min-w-0"><CardContent className="pt-6">
             <div className="flex items-center space-x-2">
               <Package className="h-8 w-8 text-primary" />
               <div>
                 <p className="text-sm font-medium text-muted-foreground">Items In Stock</p>
-                <p className="text-2xl font-bold text-primary">{stats.totalItems}</p>
+                <p className="text-xl sm:text-2xl font-bold text-primary break-words leading-tight">{stats.totalItems}</p>
                 <p className="text-xs text-muted-foreground">Total quantity</p>
               </div>
             </div>
           </CardContent>
         </Card>
         
-        <Card>
-          <CardContent className="pt-6">
+        <Card className="min-w-0"><CardContent className="pt-6">
             <div className="flex items-center space-x-2">
               <TrendingUp className="h-8 w-8 text-success" />
               <div>
                 <p className="text-sm font-medium text-muted-foreground">Stock Value</p>
-                <p className="text-2xl font-bold text-success">{format(stats.stockValue)}</p>
+                <p className="text-xl sm:text-2xl font-bold text-success break-words leading-tight">{format(stats.stockValue)}</p>
                 <p className="text-xs text-success">At cost price</p>
               </div>
             </div>
           </CardContent>
         </Card>
 
-        <Card>
-          <CardContent className="pt-6">
+        <Card className="min-w-0"><CardContent className="pt-6">
             <div className="flex items-center space-x-2">
               <TrendingDown className="h-8 w-8 text-warning" />
               <div>
                 <p className="text-sm font-medium text-muted-foreground">Low Stock Items</p>
-                <p className="text-2xl font-bold text-warning">{stats.lowStock}</p>
+                <p className="text-xl sm:text-2xl font-bold text-warning break-words leading-tight">{stats.lowStock}</p>
                 <p className="text-xs text-warning">Need attention</p>
               </div>
             </div>
           </CardContent>
         </Card>
 
-        <Card>
-          <CardContent className="pt-6">
+        <Card className="min-w-0"><CardContent className="pt-6">
             <div className="flex items-center space-x-2">
               <AlertTriangle className="h-8 w-8 text-destructive" />
               <div>
                 <p className="text-sm font-medium text-muted-foreground">Out of Stock</p>
-                <p className="text-2xl font-bold text-destructive">{stats.outOfStock}</p>
+                <p className="text-xl sm:text-2xl font-bold text-destructive break-words leading-tight">{stats.outOfStock}</p>
                 <p className="text-xs text-destructive">Urgent reorder</p>
               </div>
             </div>
@@ -697,7 +777,7 @@ export default function InventoryReports() {
       )}
 
       {/* Summary Cards */}
-      <div className="grid gap-4 md:grid-cols-3">
+      <div className="grid gap-4 grid-cols-1 sm:grid-cols-2 xl:grid-cols-3">
         <Card>
           <CardHeader>
             <CardTitle className="flex items-center gap-2">

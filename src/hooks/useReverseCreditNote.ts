@@ -48,7 +48,7 @@ export function useReverseCreditNote() {
       queryClient.invalidateQueries({ queryKey: ['stockMovements'] });
       toast.success(`Credit note ${data.credit_note_number} reversed (cancelled)`);
     },
-    onError: (error: any) => {
+    onError: (error: Error) => {
       console.error('Error reversing credit note:', error);
       toast.error(error?.message || 'Failed to reverse credit note');
     }

@@ -26,6 +26,7 @@ interface CreateUserModalProps {
   onOpenChange: (open: boolean) => void;
   onCreateUser: (userData: CreateUserData) => Promise<{ success: boolean; error?: string }>;
   loading?: boolean;
+  showPasswordField?: boolean; // Admin mode: show password input
 }
 
 export function CreateUserModal({
@@ -33,6 +34,7 @@ export function CreateUserModal({
   onOpenChange,
   onCreateUser,
   loading = false,
+  showPasswordField,
 }: CreateUserModalProps) {
   const [formData, setFormData] = useState<CreateUserData>({
     email: '',
@@ -41,6 +43,7 @@ export function CreateUserModal({
     phone: '',
     department: '',
     position: '',
+    password: showPasswordField ? '' : undefined,
   });
   const [formErrors, setFormErrors] = useState<Record<string, string>>({});
 
@@ -233,6 +236,28 @@ export function CreateUserModal({
               />
             </div>
           </div>
+
+          {showPasswordField && (
+            <div className="space-y-2">
+              <Label htmlFor="password">Password *</Label>
+              <div className="relative">
+                <Lock className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
+                <Input
+                  id="password"
+                  type="password"
+                  placeholder="Enter password"
+                  value={formData.password || ''}
+                  onChange={handleInputChange('password')}
+                  className="pl-10"
+                />
+                {formData.password && (
+                  <p className="text-xs text-muted-foreground mt-1">
+                    Password is used for admin-created accounts
+                  </p>
+                )}
+              </div>
+            </div>
+          )}
 
           <DialogFooter>
             <Button

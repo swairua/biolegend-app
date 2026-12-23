@@ -54,6 +54,7 @@ interface InvoiceItem {
   tax_amount: number;
   tax_inclusive: boolean;
   line_total: number;
+  stock_quantity?: number;
 }
 
 interface CreateInvoiceModalProps {
@@ -254,9 +255,16 @@ export function CreateInvoiceModal({ open, onOpenChange, onSuccess, preSelectedC
 
   const addItem = (product: AutocompleteItem) => {
     const existingItem = items.find(item => item.product_id === product.id);
+    const availableStockRaw = (product as any).stock_quantity; const availableStock = Number(availableStockRaw ?? 0); const hasStockInfo = availableStockRaw !== undefined && availableStockRaw !== null;
 
     if (existingItem) {
-      updateItemQuantity(existingItem.id, existingItem.quantity + 1);
+      const nextQty = existingItem.quantity + 1;
+      if (hasStockInfo && availableStock <= 0) {
+        toast.warning(`"${product.name}" is out of stock (available: ${availableStock}).`);
+      } else if (hasStockInfo && nextQty > availableStock) {
+        toast.warning(`"${product.name}" quantity (${nextQty}) exceeds available stock (${availableStock}).`);
+      }
+      updateItemQuantity(existingItem.id, nextQty);
       return;
     }
 
@@ -281,7 +289,8 @@ export function CreateInvoiceModal({ open, onOpenChange, onSuccess, preSelectedC
       tax_percentage: defaultTaxRate, // Auto-apply default tax rate
       tax_amount: 0,
       tax_inclusive: true, // Default to tax inclusive for easier pricing
-      line_total: price
+      line_total: price,
+      stock_quantity: availableStock,
     };
 
     // Calculate initial tax and line total with default tax
@@ -291,6 +300,10 @@ export function CreateInvoiceModal({ open, onOpenChange, onSuccess, preSelectedC
 
     setItems([...items, newItem]);
     setSearchProduct('');
+
+    if (hasStockInfo && availableStock <= 0) {
+      toast.warning(`"${product.name}" is out of stock (available: ${availableStock}).`);
+    }
 
     // Show success message with calculated totals
     toast.success(`Added "${product.name}" - ${formatCurrency(lineTotal)} (incl. tax)`);
@@ -350,6 +363,14 @@ export function CreateInvoiceModal({ open, onOpenChange, onSuccess, preSelectedC
 
     setItems(items.map(item => {
       if (item.id === itemId) {
+        const availableStockRaw = item.stock_quantity;
+        const availableStock = Number(availableStockRaw ?? 0);
+        const hasStockInfo = availableStockRaw !== undefined && availableStockRaw !== null;
+        if (hasStockInfo && item.product_id && availableStock <= 0) {
+          toast.warning(`"${item.product_name}" is out of stock (available: ${availableStock}).`);
+        } else if (hasStockInfo && item.product_id && quantity > availableStock) {
+          toast.warning(`"${item.product_name}" quantity (${quantity}) exceeds available stock (${availableStock}).`);
+        }
         const { lineTotal, taxAmount } = calculateLineTotal(item, quantity);
         return { ...item, quantity, line_total: lineTotal, tax_amount: taxAmount };
       }
@@ -458,6 +479,13 @@ export function CreateInvoiceModal({ open, onOpenChange, onSuccess, preSelectedC
 
     if (items.length === 0) {
       toast.error('Please add at least one item');
+      return;
+    }
+
+    const stockIssues = items.filter(item => item.product_id && item.stock_quantity !== undefined && item.stock_quantity !== null && Number(item.quantity) > Number(item.stock_quantity ?? 0));
+    if (stockIssues.length > 0) {
+      const names = stockIssues.map(i => `${i.product_name} (need ${i.quantity}, available ${Number(i.stock_quantity ?? 0)})`).slice(0, 3).join('; ');
+      toast.error(`Insufficient stock: ${names}${stockIssues.length > 3 ? '...' : ''}`);
       return;
     }
 

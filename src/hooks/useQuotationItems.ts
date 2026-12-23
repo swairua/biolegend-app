@@ -195,6 +195,23 @@ export const useConvertQuotationToInvoice = () => {
         company_uuid: quotation.company_id
       });
       
+      // Stock check (prevent silent overselling)
+      const qItems = (quotation.quotation_items || []).filter((it: any) => it.product_id && Number(it.quantity) > 0);
+      if (qItems.length > 0) {
+        const productIds = [...new Set(qItems.map((it: any) => it.product_id))];
+        const { data: stockRows, error: stockErr } = await supabase.from('products').select('id,name,stock_quantity').in('id', productIds);
+        if (stockErr) throw normalizeError(stockErr);
+        const stockMap = new Map((stockRows || []).map((p: any) => [p.id, p]));
+        const shortages = qItems.filter((it: any) => { const sq = stockMap.get(it.product_id)?.stock_quantity; return sq !== null && sq !== undefined && Number(it.quantity) > Number(sq); })
+          .map((it: any) => {
+            const p = stockMap.get(it.product_id);
+            return `${p?.name || 'Product'} (need ${it.quantity}, available ${Number(p?.stock_quantity ?? 0)})`;
+          });
+        if (shortages.length > 0) {
+          throw new Error(`Insufficient stock: ${shortages.slice(0, 3).join('; ')}${shortages.length > 3 ? '...' : ''}`);
+        }
+      }
+
       // Create invoice from quotation
       const quotationRate = (quotation as any).exchange_rate || 1;
       const quotationCurrency = (quotation as any).currency_code || 'KES';
@@ -321,6 +338,23 @@ export const useCreateInvoiceWithItems = () => {
 
   return useMutation({
     mutationFn: async ({ invoice, items }: { invoice: any; items: InvoiceItem[] }) => {
+      // Stock check (prevent silent overselling)
+      const stockItems = (items || []).filter((it: any) => it.product_id && Number(it.quantity) > 0);
+      if (stockItems.length > 0) {
+        const productIds = [...new Set(stockItems.map((it: any) => it.product_id))];
+        const { data: stockRows, error: stockErr } = await supabase.from('products').select('id,name,stock_quantity').in('id', productIds);
+        if (stockErr) throw normalizeError(stockErr);
+        const stockMap = new Map((stockRows || []).map((p: any) => [p.id, p]));
+        const shortages = stockItems.filter((it: any) => { const sq = stockMap.get(it.product_id)?.stock_quantity; return sq !== null && sq !== undefined && Number(it.quantity) > Number(sq); })
+          .map((it: any) => {
+            const p = stockMap.get(it.product_id);
+            return `${p?.name || 'Product'} (need ${it.quantity}, available ${Number(p?.stock_quantity ?? 0)})`;
+          });
+        if (shortages.length > 0) {
+          throw new Error(`Insufficient stock: ${shortages.slice(0, 3).join('; ')}${shortages.length > 3 ? '...' : ''}`);
+        }
+      }
+
       // First create the invoice
       let { data: invoiceData, error: invoiceError } = await supabase
         .from('invoices')
@@ -644,7 +678,7 @@ export const useCreateProformaWithItems = () => {
           sort_order: index + 1
         }));
 
-        let { error: itemsError } = await supabase
+        const { error: itemsError } = await supabase
           .from('proforma_items')
           .insert(proformaItems);
 

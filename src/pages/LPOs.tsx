@@ -113,17 +113,17 @@ export default function LPOs() {
   const { currency, rate, format } = useCurrency();
   const formatCurrency = (amount: number, docCurrency?: string) => format(Number(amount) || 0, (docCurrency === 'USD' || docCurrency === 'KES') ? docCurrency : 'KES');
 
-  const handleView = (lpo: any) => {
+  const handleView = (lpo: unknown) => {
     setSelectedLPO(lpo);
     setShowViewModal(true);
   };
 
-  const handleEdit = (lpo: any) => {
+  const handleEdit = (lpo: Record<string, unknown>) => {
     setSelectedLPO(lpo);
     setShowEditModal(true);
   };
 
-  const handleDownloadPDF = async (lpo: any) => {
+  const handleDownloadPDF = async (lpo: unknown) => {
     try {
       if (!currentCompany) {
         toast.error('Company information not available');
@@ -148,7 +148,7 @@ export default function LPOs() {
     }
   };
 
-  const handleSendEmail = async (lpo: any) => {
+  const handleSendEmail = async (lpo: unknown) => {
     if (!lpo.suppliers?.email) {
       toast.error('Supplier email not available');
       return;
@@ -184,7 +184,7 @@ export default function LPOs() {
     }
   };
 
-  const handleUpdateStatus = async (lpo: any, newStatus: string) => {
+  const handleUpdateStatus = async (lpo: unknown, newStatus: string) => {
     try {
       await updateLPO.mutateAsync({
         id: lpo.id,
@@ -212,7 +212,7 @@ export default function LPOs() {
     toast.success('Local Purchase Order updated successfully!');
   };
 
-  const handleDeleteLPO = (lpo: any) => {
+  const handleDeleteLPO = (lpo: unknown) => {
     setLpoToDelete(lpo);
     setShowDeleteConfirm(true);
   };

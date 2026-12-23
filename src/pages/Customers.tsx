@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { usePermissions } from '@/hooks/usePermissions';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Input } from '@/components/ui/input';
@@ -84,6 +85,9 @@ function getStatusColor(isActive: boolean) {
 }
 
 export default function Customers() {
+  const { role, can } = usePermissions();
+  const canManageCustomers = ['admin','accountant','user'].includes(role || '');
+  const canDeleteCustomers = role === 'admin';
   const [searchTerm, setSearchTerm] = useState('');
   const [showCreateModal, setShowCreateModal] = useState(false);
   const [showViewModal, setShowViewModal] = useState(false);
@@ -140,6 +144,7 @@ export default function Customers() {
   };
 
   const handleEditCustomer = (customer: Customer) => {
+    if (!canManageCustomers) { toast.error('You do not have permission to edit customers'); return; }
     setSelectedCustomer(customer);
     setShowEditModal(true);
   };
@@ -219,6 +224,7 @@ export default function Customers() {
   };
 
   const handleDeleteCustomer = (customer: Customer) => {
+    if (!canDeleteCustomers) { toast.error('Only administrators can delete customers'); return; }
     setCustomerToDelete(customer);
     setShowDeleteConfirm(true);
   };

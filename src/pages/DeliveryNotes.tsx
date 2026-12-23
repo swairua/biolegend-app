@@ -117,12 +117,12 @@ export default function DeliveryNotes() {
     return new Date(dateString).toLocaleDateString();
   };
 
-  const handleView = (deliveryNote: any) => {
+  const handleView = (deliveryNote: Record<string, unknown>) => {
     setSelectedDeliveryNote(deliveryNote);
     setShowViewModal(true);
   };
 
-  const handleDownloadPDF = async (deliveryNote: any) => {
+  const handleDownloadPDF = async (deliveryNote: unknown) => {
     try {
       // Get current company details for PDF
       const companyDetails = currentCompany ? {
@@ -145,7 +145,7 @@ export default function DeliveryNotes() {
     }
   };
 
-  const handleSendEmail = async (deliveryNote: any) => {
+  const handleSendEmail = async (deliveryNote: unknown) => {
     if (!deliveryNote.customers?.email) {
       toast.error('Customer email not available');
       return;
@@ -173,7 +173,7 @@ export default function DeliveryNotes() {
     }
   };
 
-  const handleMarkDelivered = async (deliveryNote: any) => {
+  const handleMarkDelivered = async (deliveryNote: unknown) => {
     try {
       await updateDeliveryNote.mutateAsync({
         id: deliveryNote.id,
@@ -196,7 +196,7 @@ export default function DeliveryNotes() {
     toast.success('Delivery note created successfully!');
   };
 
-  const handleDeleteDeliveryNote = (deliveryNote: any) => {
+  const handleDeleteDeliveryNote = (deliveryNote: unknown) => {
     setDeliveryNoteToDelete(deliveryNote);
     setShowDeleteConfirm(true);
   };

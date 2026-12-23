@@ -1,23 +1,25 @@
-import { ReactNode, useEffect, useMemo, useState } from 'react';
+﻿import { ReactNode, useEffect, useMemo, useState } from 'react';
 import { useAuth } from '@/contexts/AuthContext';
 import { Card, CardContent } from '@/components/ui/card';
-import { Lock } from 'lucide-react';
-import { Button } from '@/components/ui/button';
+import { Shield } from 'lucide-react';
 import { useNavigate } from 'react-router-dom';
 import { supabase } from '@/integrations/supabase/client';
+import { hasRole } from '@/utils/permissions';
 
 interface ProtectedRouteProps {
   children: ReactNode;
   fallback?: ReactNode;
   requireAuth?: boolean;
+  allowedRoles?: readonly string[];
 }
 
 export function ProtectedRoute({
   children,
   fallback,
   requireAuth = true,
+  allowedRoles,
 }: ProtectedRouteProps) {
-  const { isAuthenticated, loading } = useAuth();
+  const { isAuthenticated, loading, profile } = useAuth();
   const navigate = useNavigate();
 
   // Detect if a Supabase auth token exists in localStorage (likely already signed in)
@@ -47,6 +49,9 @@ export function ProtectedRoute({
   }, [hasSupabaseToken]);
 
   const shouldRedirect = requireAuth && !loading && !isAuthenticated && !grace;
+  const roleKnown = !!profile?.role;
+  // If role isn't loaded yet, don't falsely deny access; DB/RLS still enforces.
+  const roleAllowed = !allowedRoles || allowedRoles.length === 0 || !roleKnown || hasRole(profile?.role, allowedRoles);
 
   useEffect(() => {
     if (shouldRedirect) {
@@ -74,6 +79,20 @@ export function ProtectedRoute({
           <div className="animate-spin rounded-full h-8 w-8 border-b-2 border-primary mx-auto mb-4" />
           <p className="text-muted-foreground">Redirecting to login...</p>
         </div>
+      </div>
+    );
+  }
+
+  if (requireAuth && isAuthenticated && !roleAllowed) {
+    return fallback || (
+      <div className="flex items-center justify-center min-h-[400px]">
+        <Card className="w-full max-w-md text-center">
+          <CardContent className="pt-6">
+            <Shield className="h-12 w-12 text-muted-foreground mx-auto mb-4" />
+            <h3 className="text-lg font-semibold mb-2">Access Denied</h3>
+            <p className="text-muted-foreground">Your role does not have access to this page.</p>
+          </CardContent>
+        </Card>
       </div>
     );
   }
