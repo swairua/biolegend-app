@@ -369,3 +369,5 @@ export function RoleManagement({ companyId }: RoleManagementProps) {
     </div>
   );
 }
+
+export default RoleManagement;
