@@ -21,7 +21,9 @@ const ROLES = Object.keys(ROLE_LABELS) as AppRole[];
 
 export default function RoleManagement() {
   const { profile } = useAuth();
-  const { users, loading, updateUser } = useUserManagement();
+  const { users, loading, error, updateUser } = useUserManagement();
+
+  const emptyMessage = error ?? (loading ? 'Loading users...' : 'No users found');
 
   return (
     <Table>
@@ -33,6 +35,13 @@ export default function RoleManagement() {
         </TableRow>
       </TableHeader>
       <TableBody>
+        {users.length === 0 && (
+          <TableRow>
+            <TableCell colSpan={3} className="text-center text-muted-foreground">
+              {emptyMessage}
+            </TableCell>
+          </TableRow>
+        )}
         {users.map((user) => (
           <TableRow key={user.id}>
             <TableCell>{user.full_name || '-'}</TableCell>
