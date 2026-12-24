@@ -46,6 +46,7 @@ export interface Expense {
   payment_reference?: string | null;
   source_type?: string | null;
   source_id?: string | null;
+  delivery_note_id?: string | null;
   status: ExpenseStatus;
   notes?: string | null;
   created_at?: string;
@@ -163,6 +164,26 @@ export function useExpenses(companyId?: string, periodId?: string) {
         .order('expense_date', { ascending: false })
         .order('created_at', { ascending: false });
       if (periodId && periodId !== 'all') q = q.eq('period_id', periodId);
+      const { data, error } = await q;
+      if (error) throw normalizeError(error);
+      return (data || []) as Expense[];
+    },
+  });
+}
+
+export function useExpensesByDateRange(companyId?: string, startDate?: string, endDate?: string, enabled = true) {
+  return useQuery({
+    queryKey: ['expenses_by_date', companyId, startDate || 'none', endDate || 'none'],
+    enabled: !!companyId && enabled,
+    queryFn: async () => {
+      let q = sb
+        .from('expenses')
+        .select('*, expense_categories(name), accounting_periods(name, start_date, end_date, status)')
+        .eq('company_id', companyId)
+        .order('expense_date', { ascending: false })
+        .order('created_at', { ascending: false });
+      if (startDate) q = q.gte('expense_date', startDate);
+      if (endDate) q = q.lte('expense_date', endDate);
       const { data, error } = await q;
       if (error) throw normalizeError(error);
       return (data || []) as Expense[];

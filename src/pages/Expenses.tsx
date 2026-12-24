@@ -3,13 +3,14 @@ import { Plus, Receipt, Ban } from 'lucide-react';
 import { toast } from 'sonner';
 import { useAuth } from '@/contexts/AuthContext';
 import { useCurrentCompany } from '@/contexts/CompanyContext';
-import { useAccountingPeriods, useCreateExpense, useExpenseCategories, useExpenses, useVoidExpense } from '@/hooks/useExpenses';
+import { useAccountingPeriods, useCreateExpense, useCreateExpenseCategory, useExpenseCategories, useExpenses, useVoidExpense } from '@/hooks/useExpenses';
+import type { ExpenseCategory } from '@/hooks/useExpenses';
 import { usePermissions } from '@/hooks/usePermissions';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
+import { Select, SelectContent, SelectItem, SelectSeparator, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogTrigger } from '@/components/ui/dialog';
 import { Textarea } from '@/components/ui/textarea';
@@ -18,19 +19,29 @@ import { Badge } from '@/components/ui/badge';
 const PAYMENT_METHODS = ['Cash', 'Bank Transfer', 'M-Pesa', 'Cheque', 'Card', 'Other'];
 
 export default function Expenses() {
-  const { profile } = useAuth();
+  const { profile, isAdmin } = useAuth();
   const { can } = usePermissions();
   const canManageExpenses = can('expenses');
+  const canAddCategory = isAdmin || profile?.role === 'accountant';
   const { currentCompany } = useCurrentCompany();
   const companyId = currentCompany?.id;
   const { data: periods = [] } = useAccountingPeriods(companyId);
   const { data: categories = [] } = useExpenseCategories(companyId);
+  const [localCategories, setLocalCategories] = useState<ExpenseCategory[]>([]);
+  const [addingCategory, setAddingCategory] = useState(false);
+  const [newCategoryName, setNewCategoryName] = useState('');
   const [periodFilter, setPeriodFilter] = useState('all');
   const { data: expenses = [], isLoading, error } = useExpenses(companyId, periodFilter);
   const createExpense = useCreateExpense();
+  const createCategory = useCreateExpenseCategory();
   const voidExpense = useVoidExpense();
   const [open, setOpen] = useState(false);
 
+  const allCategories = useMemo(() => {
+    const byId = new Map<string, ExpenseCategory>();
+    for (const c of [...categories, ...localCategories]) byId.set(c.id, c);
+    return [...byId.values()].sort((a, b) => a.name.localeCompare(b.name));
+  }, [categories, localCategories]);
   const openPeriods = useMemo(() => periods.filter(p => p.status === 'open'), [periods]);
   const [form, setForm] = useState({
     period_id: '',
@@ -49,12 +60,32 @@ export default function Expenses() {
   const tax = Number(form.tax_amount || 0);
   const total = amount + tax;
 
-  const reset = () => setForm({
-    period_id: openPeriods[0]?.id || '',
-    category_id: categories[0]?.id || '',
-    expense_date: new Date().toISOString().slice(0, 10),
-    payee: '', description: '', amount: '', tax_amount: '0', payment_method: 'Cash', payment_reference: '', notes: '',
-  });
+  const reset = () => {
+    setForm({
+      period_id: openPeriods[0]?.id || '',
+      category_id: allCategories.find(c => c.is_active)?.id || '',
+      expense_date: new Date().toISOString().slice(0, 10),
+      payee: '', description: '', amount: '', tax_amount: '0', payment_method: 'Cash', payment_reference: '', notes: '',
+    });
+    setAddingCategory(false);
+    setNewCategoryName('');
+  };
+
+  const handleCreateCategory = async () => {
+    const name = newCategoryName.trim();
+    if (!companyId) return toast.error('No active company');
+    if (!name) return toast.error('Enter a category name');
+    try {
+      const created = await createCategory.mutateAsync({ company_id: companyId, name });
+      setLocalCategories(prev => [...prev, created]);
+      setForm(f => ({ ...f, category_id: created.id }));
+      setAddingCategory(false);
+      setNewCategoryName('');
+      toast.success(`Category "${created.name}" added`);
+    } catch (e) {
+      toast.error(e instanceof Error ? e.message : 'Failed to add category');
+    }
+  };
 
   const onSubmit = async () => {
     if (!companyId || !profile?.id) return toast.error('No active company/user');
@@ -137,12 +168,54 @@ export default function Expenses() {
               </div>
               <div className="space-y-2">
                 <Label>Category *</Label>
-                <Select value={form.category_id} onValueChange={(v) => setForm(f => ({ ...f, category_id: v }))}>
+                <Select
+                  value={form.category_id}
+                  onValueChange={(v) => {
+                    if (v === '__new__') {
+                      setAddingCategory(true);
+                      setNewCategoryName('');
+                      return;
+                    }
+                    setForm(f => ({ ...f, category_id: v }));
+                  }}
+                >
                   <SelectTrigger><SelectValue placeholder="Select category" /></SelectTrigger>
                   <SelectContent>
-                    {categories.filter(c => c.is_active).map(c => <SelectItem key={c.id} value={c.id}>{c.name}</SelectItem>)}
+                    {allCategories.filter(c => c.is_active).map(c => <SelectItem key={c.id} value={c.id}>{c.name}</SelectItem>)}
+                    {canAddCategory && (
+                      <>
+                        <SelectSeparator />
+                        <SelectItem value="__new__" className="text-primary font-medium">
+                          <span className="flex items-center gap-2"><Plus className="h-4 w-4" />Add new category</span>
+                        </SelectItem>
+                      </>
+                    )}
                   </SelectContent>
                 </Select>
+                {addingCategory && (
+                  <div className="rounded-md border bg-muted/30 p-3 space-y-2">
+                    <Label htmlFor="new-expense-category">New category name</Label>
+                    <div className="flex gap-2">
+                      <Input
+                        id="new-expense-category"
+                        autoFocus
+                        value={newCategoryName}
+                        onChange={e => setNewCategoryName(e.target.value)}
+                        onKeyDown={e => {
+                          if (e.key === 'Enter') {
+                            e.preventDefault();
+                            void handleCreateCategory();
+                          }
+                        }}
+                        placeholder="e.g. Travel"
+                      />
+                      <Button type="button" size="sm" onClick={() => void handleCreateCategory()} disabled={createCategory.isPending || !newCategoryName.trim()}>
+                        {createCategory.isPending ? 'Adding...' : 'Add'}
+                      </Button>
+                      <Button type="button" size="sm" variant="ghost" onClick={() => { setAddingCategory(false); setNewCategoryName(''); }}>Cancel</Button>
+                    </div>
+                  </div>
+                )}
               </div>
               <div className="space-y-2">
                 <Label>Expense date *</Label>

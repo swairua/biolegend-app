@@ -13,6 +13,10 @@ export interface OptimizedDeliveryNote {
   delivery_method: string;
   tracking_number?: string;
   carrier?: string;
+  delivery_cost_amount?: number;
+  delivery_cost_tax_amount?: number;
+  delivery_cost_total?: number;
+  currency_code?: string;
   status: string;
   notes?: string;
   delivered_by?: string;
@@ -83,6 +87,10 @@ export const useOptimizedDeliveryNotes = (
           delivery_method,
           tracking_number,
           carrier,
+          delivery_cost_amount,
+          delivery_cost_tax_amount,
+          delivery_cost_total,
+          currency_code,
           status,
           notes,
           delivered_by,

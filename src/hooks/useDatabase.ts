@@ -164,6 +164,10 @@ export interface DeliveryNote {
   delivery_method: string;
   tracking_number?: string;
   carrier?: string;
+  delivery_cost_amount?: number;
+  delivery_cost_tax_amount?: number;
+  delivery_cost_total?: number;
+  currency_code?: string;
   status: string;
   notes?: string;
   delivered_by?: string;

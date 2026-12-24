@@ -43,6 +43,10 @@ interface DeliveryNote {
   delivery_method: string;
   tracking_number?: string;
   carrier?: string;
+  delivery_cost_amount?: number;
+  delivery_cost_tax_amount?: number;
+  delivery_cost_total?: number;
+  currency_code?: string;
   status: string;
   notes?: string;
   delivered_by?: string;
@@ -243,6 +247,17 @@ export const ViewDeliveryNoteModal = ({
                     <div>
                       <p className="text-sm font-medium text-muted-foreground">Tracking Number</p>
                       <p className="text-sm font-mono">{mappedDeliveryNote.tracking_number}</p>
+                    </div>
+                  )}
+                  {Number(mappedDeliveryNote.delivery_cost_total || 0) > 0 && (
+                    <div className="border-t pt-2">
+                      <p className="text-sm font-medium text-muted-foreground">Delivery Cost</p>
+                      <p className="text-sm font-semibold">
+                        {new Intl.NumberFormat('en-KE', { style: 'currency', currency: mappedDeliveryNote.currency_code || 'KES' }).format(Number(mappedDeliveryNote.delivery_cost_total || 0))}
+                      </p>
+                      <p className="text-xs text-muted-foreground">
+                        Amount {Number(mappedDeliveryNote.delivery_cost_amount || 0).toFixed(2)} + Tax {Number(mappedDeliveryNote.delivery_cost_tax_amount || 0).toFixed(2)} · Posted to P&amp;L as Delivery &amp; Transport expense when an open period covers the delivery date
+                      </p>
                     </div>
                   )}
                 </div>

@@ -102,7 +102,8 @@ const sidebarItems: SidebarItem[] = [
     children: [
       { title: 'Sales Reports', icon: BarChart3, href: '/reports/sales', capability: 'reports' },
       { title: 'Inventory Reports', icon: Package, href: '/reports/inventory', capability: 'reports' },
-      { title: 'Customer Statements', icon: FileSpreadsheet, href: '/reports/statements', capability: 'reports' }
+      { title: 'Customer Statements', icon: FileSpreadsheet, href: '/reports/statements', capability: 'reports' },
+      { title: 'Profit & Loss', icon: FileSpreadsheet, href: '/reports/profit-loss', capability: 'reports' }
     ]
   },
   {
@@ -129,6 +130,9 @@ export function AppSidebar() {
   useEffect(() => {
     if (location.pathname.startsWith('/settings')) {
       setExpandedItems(prev => prev.includes('Settings') ? prev : [...prev, 'Settings']);
+    }
+    if (location.pathname.startsWith('/reports')) {
+      setExpandedItems(prev => prev.includes('Reports') ? prev : [...prev, 'Reports']);
     }
   }, [location.pathname]);
 

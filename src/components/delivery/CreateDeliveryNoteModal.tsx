@@ -36,6 +36,8 @@ import { toast } from 'sonner';
 import { supabase } from '@/integrations/supabase/client';
 import { useCurrency } from '@/contexts/CurrencyContext';
 import { normalizeInvoiceAmount } from '@/utils/currency';
+import { useAuth } from '@/contexts/AuthContext';
+import { useAccountingPeriods } from '@/hooks/useExpenses';
 
 interface DeliveryItem {
   id: string;
@@ -68,6 +70,8 @@ export const CreateDeliveryNoteModal = ({
     delivery_method: 'pickup',
     tracking_number: '',
     carrier: '',
+    delivery_cost_amount: '',
+    delivery_cost_tax_amount: '0',
     notes: '',
     delivered_by: '',
     received_by: '',
@@ -86,6 +90,16 @@ export const CreateDeliveryNoteModal = ({
   const { data: products } = useProducts(companyId);
   const { data: invoices } = useInvoices(companyId);
   const { currency, rate, format } = useCurrency();
+  const { profile, isAdmin } = useAuth();
+  const canSetDeliveryCost = isAdmin || profile?.role === 'accountant';
+  const { data: accountingPeriods = [] } = useAccountingPeriods(companyId);
+
+  const deliveryCostAmount = Number(formData.delivery_cost_amount || 0);
+  const deliveryCostTax = Number(formData.delivery_cost_tax_amount || 0);
+  const deliveryCostTotal = deliveryCostAmount + deliveryCostTax;
+  const hasOpenPeriodForDelivery = accountingPeriods.some(p =>
+    p.status === 'open' && formData.delivery_date >= p.start_date && formData.delivery_date <= p.end_date
+  );
   const createDeliveryNote = useCreateDeliveryNote();
 
   useEffect(() => {
@@ -245,6 +259,9 @@ export const CreateDeliveryNoteModal = ({
         delivery_method: formData.delivery_method,
         tracking_number: formData.tracking_number,
         carrier: formData.carrier,
+        delivery_cost_amount: canSetDeliveryCost ? deliveryCostAmount : 0,
+        delivery_cost_tax_amount: canSetDeliveryCost ? deliveryCostTax : 0,
+        currency_code: currency || 'KES',
         status: 'prepared',
         notes: formData.notes,
         delivered_by: formData.delivered_by,
@@ -312,6 +329,8 @@ export const CreateDeliveryNoteModal = ({
       delivery_method: 'pickup',
       tracking_number: '',
       carrier: '',
+      delivery_cost_amount: '',
+      delivery_cost_tax_amount: '0',
       notes: '',
       delivered_by: '',
       received_by: '',
@@ -466,6 +485,49 @@ export const CreateDeliveryNoteModal = ({
               </div>
             </div>
           </div>
+
+          {canSetDeliveryCost && (
+            <div className="rounded-lg border p-4 space-y-3">
+              <div className="flex items-center justify-between gap-2 flex-wrap">
+                <div>
+                  <p className="text-sm font-medium">Delivery Cost (optional)</p>
+                  <p className="text-xs text-muted-foreground">Posted automatically as a Delivery &amp; Transport expense in P&amp;L when an open accounting period covers the delivery date.</p>
+                </div>
+                <p className="text-sm font-semibold">{format(deliveryCostTotal)}</p>
+              </div>
+              <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                <div className="space-y-2">
+                  <Label htmlFor="delivery_cost_amount">Amount (excl. tax)</Label>
+                  <Input
+                    id="delivery_cost_amount"
+                    type="number"
+                    min="0"
+                    step="0.01"
+                    value={formData.delivery_cost_amount}
+                    onChange={(e) => setFormData(prev => ({ ...prev, delivery_cost_amount: e.target.value }))}
+                    placeholder="0.00"
+                  />
+                </div>
+                <div className="space-y-2">
+                  <Label htmlFor="delivery_cost_tax_amount">Tax amount</Label>
+                  <Input
+                    id="delivery_cost_tax_amount"
+                    type="number"
+                    min="0"
+                    step="0.01"
+                    value={formData.delivery_cost_tax_amount}
+                    onChange={(e) => setFormData(prev => ({ ...prev, delivery_cost_tax_amount: e.target.value }))}
+                    placeholder="0.00"
+                  />
+                </div>
+              </div>
+              {deliveryCostTotal > 0 && !hasOpenPeriodForDelivery && (
+                <p className="text-xs text-warning">
+                  No open accounting period covers {formData.delivery_date}. The cost will be saved on this delivery note but will not be posted to P&amp;L yet.
+                </p>
+              )}
+            </div>
+          )}
 
           {/* Items Section */}
           <Card>

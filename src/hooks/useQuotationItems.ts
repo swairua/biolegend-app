@@ -932,8 +932,11 @@ export const useCreateDeliveryNote = () => {
     },
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ['delivery_notes'] });
+      queryClient.invalidateQueries({ queryKey: ['delivery_notes-optimized'] });
       queryClient.invalidateQueries({ queryKey: ['products'] });
       queryClient.invalidateQueries({ queryKey: ['stock_movements'] });
+      queryClient.invalidateQueries({ queryKey: ['expenses'] });
+      queryClient.invalidateQueries({ queryKey: ['expenses_by_date'] });
     },
   });
 };

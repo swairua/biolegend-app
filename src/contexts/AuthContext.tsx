@@ -2,7 +2,7 @@ import React, { createContext, useContext, useEffect, useState, useCallback, use
 import { User, Session, AuthError } from '@supabase/supabase-js';
 import { supabase } from '@/integrations/supabase/client';
 import { toast } from 'sonner';
-import { initializeAuth, clearAuthTokens, safeAuthOperation } from '@/utils/authHelpers';
+import { clearAuthTokens, safeAuthOperation } from '@/utils/authHelpers';
 import { logError, getUserFriendlyErrorMessage, isErrorType } from '@/utils/errorLogger';
 import type { Capability } from '@/utils/permissions';
 
@@ -61,12 +61,10 @@ export const AuthProvider: React.FC<AuthProviderProps> = ({ children }) => {
   const permissionsRequest = useRef(0);
   const [session, setSession] = useState<Session | null>(null);
   const [loading, setLoading] = useState(true);
-  const [initialized, setInitialized] = useState(false);
 
   // Use refs to prevent stale closures and unnecessary re-renders
   const mountedRef = useRef(true);
-  const initializingRef = useRef(false);
-  const forceCompletedRef = useRef(false);
+  const userRef = useRef<User | null>(null);
 
   // Toast spam prevention
   const lastNetworkErrorToast = useRef<number>(0);
@@ -163,51 +161,57 @@ export const AuthProvider: React.FC<AuthProviderProps> = ({ children }) => {
     }
   }, []);
 
-  // Handle auth state changes with improved error handling
-  const handleAuthStateChange = useCallback(async (event: string, newSession: Session | null) => {
-    if (!mountedRef.current || initializingRef.current) return;
+  // Apply a session to React state and load the associated profile
+  const applySession = useCallback(async (newSession: Session | null, event?: string) => {
+    if (!mountedRef.current) return;
 
+    if (!newSession?.user) {
+      userRef.current = null;
+      setSession(null);
+      setUser(null);
+      setProfile(null);
+      setLoading(false);
+      return;
+    }
+
+    // Update auth state immediately so the app never waits on the profile query
+    userRef.current = newSession.user;
+    setSession(newSession);
+    setUser(newSession.user);
+    setLoading(false);
 
     try {
-      // Batch state updates to prevent multiple renders
-      if (newSession?.user) {
-        const userProfile = await fetchProfile(newSession.user.id);
+      const userProfile = await fetchProfile(newSession.user.id);
 
-        if (mountedRef.current) {
-          setSession(newSession);
-          setUser(newSession.user);
-          setProfile(userProfile);
+      // Ignore stale profile responses for a different/cleared user
+      if (mountedRef.current && userRef.current?.id === newSession.user.id) {
+        setProfile(userProfile);
 
-          // Update last login for sign-in events, but don't await to prevent blocking
-          if (event === 'SIGNED_IN' && userProfile) {
-            updateLastLogin(newSession.user.id).catch(err =>
-              logError('Sign-in last login update failed:', err, {
-                userId: newSession.user.id,
-                context: 'handleAuthStateChange'
-              })
-            );
-          }
-        }
-      } else {
-        if (mountedRef.current) {
-          setSession(null);
-          setUser(null);
-          setProfile(null);
+        if (userProfile && (event === 'SIGNED_IN' || event === 'INITIAL_SESSION')) {
+          updateLastLogin(newSession.user.id).catch(err =>
+            logError('Sign-in last login update failed:', err, {
+              userId: newSession.user.id,
+              context: 'handleAuthStateChange'
+            })
+          );
         }
       }
     } catch (error) {
-      logError('Error in auth state change:', error, {
+      logError('Error fetching profile on auth state change:', error, {
         event,
-        hasSession: !!newSession,
-        context: 'handleAuthStateChange'
+        userId: newSession.user.id,
+        context: 'applySession'
       });
 
       // CRITICAL: Only clear tokens for genuine Supabase refresh token errors, NOT RLS/query errors
       if (isErrorType(error, 'refreshTokenError')) {
         console.warn('🧹 Clearing auth tokens due to invalid/expired refresh token');
         clearAuthTokens();
+        userRef.current = null;
+        setSession(null);
+        setUser(null);
+        setProfile(null);
       }
-      // Do NOT clear tokens on RLS errors, permission errors, or network errors from data queries
     } finally {
       if (mountedRef.current) {
         setLoading(false);
@@ -215,189 +219,66 @@ export const AuthProvider: React.FC<AuthProviderProps> = ({ children }) => {
     }
   }, [fetchProfile, updateLastLogin]);
 
-  // Initialize auth state with ultra-fast approach and background retry
+  // Handle auth state changes with improved error handling
+  const handleAuthStateChange = useCallback((event: string, newSession: Session | null) => {
+    console.log('🔐 Auth state change:', event, newSession?.user ? 'authenticated' : 'signed out');
+    void applySession(newSession, event);
+  }, [applySession]);
+
+  // Initialize auth state once: subscribe to auth changes first, then restore the stored session
   useEffect(() => {
-    if (initializingRef.current) return;
-
-    initializingRef.current = true;
     mountedRef.current = true;
+    console.log('🚀 Starting auth initialization...');
 
-    const initializeAuthState = async () => {
-      console.log('🚀 Starting fast auth initialization...');
+    // Subscribe before getSession so INITIAL_SESSION / SIGNED_IN events are never missed
+    const { data: { subscription } } = supabase.auth.onAuthStateChange(handleAuthStateChange);
 
-      // Always start the app immediately - don't block on auth
-      const startAppImmediately = () => {
-        if (mountedRef.current) {
-          setLoading(false);
-          setInitialized(true);
-          console.log('🏁 App started immediately (auth will continue in background)');
-        }
-      };
-
-      // Start app immediately regardless of auth status
-      const immediateStartTimer = setTimeout(startAppImmediately, 0);
-
-      try {
-        // Very fast auth check with 3-second timeout
-        console.log('🔍 Quick auth check (3s timeout)...');
-
-        const quickAuthPromise = new Promise<any>(async (resolve, reject) => {
-          try {
-            // Quick session check
-            const { data: sessionData, error } = await supabase.auth.getSession();
-
-            if (error) {
-              console.warn('⚠️ Quick session check error:', error.message);
-              resolve({ session: null, error });
-              return;
-            }
-
-            console.log('✅ Quick session check completed');
-            resolve({ session: sessionData.session, error: null });
-          } catch (fetchError) {
-            console.warn('⚠️ Quick session fetch error:', fetchError);
-            resolve({ session: null, error: fetchError });
-          }
-        });
-
-        // 3-second timeout for quick check
-        const quickTimeoutPromise = new Promise((_, reject) => {
-          setTimeout(() => reject(new Error('Quick auth timeout after 3000ms')), 3000);
-        });
-
-        // Race quick auth against timeout
-        const result = await Promise.race([quickAuthPromise, quickTimeoutPromise]);
-        const { session: quickSession, error } = result as any;
-
-        if (quickSession?.user && mountedRef.current) {
-          console.log('✅ Quick auth success - user authenticated');
-
-          // Clear the immediate start timer since we have auth
-          clearTimeout(immediateStartTimer);
-
-          // Set auth state immediately
-          setSession(quickSession);
-          setUser(quickSession.user);
-          setLoading(false);
-          setInitialized(true);
-          initializingRef.current = false;
-
-          // Fetch profile in background
-          fetchProfile(quickSession.user.id)
-            .then(userProfile => {
-              if (mountedRef.current) {
-                setProfile(userProfile);
-                console.log('✅ Profile loaded in background');
-
-                // Update last login silently
-                if (userProfile) {
-                  updateLastLogin(quickSession.user.id).catch(err =>
-                    logError('Background update last login failed:', err, {
-                      userId: quickSession.user.id,
-                      context: 'quickAuth'
-                    })
-                  );
-                }
-              }
-            })
-            .catch(profileError => {
-              logError('⚠️ Background profile fetch failed:', profileError, {
-                userId: quickSession.user.id,
-                context: 'backgroundProfileFetch'
-              });
-            });
-
-          console.log('🎉 Fast auth initialization completed successfully');
-          return;
-        }
-
-        // If quick auth didn't work, continue with background retry
-        console.log('ℹ️ Quick auth did not find session, starting background retry...');
-
-        // Don't block app startup - let immediate timer complete
-        // But start background retry for better user experience
-        setTimeout(() => {
-          if (mountedRef.current && !user) {
-            console.log('🔄 Starting background auth retry...');
-
-            // More patient background retry (10 seconds)
-            const backgroundAuthCheck = async () => {
-              try {
-                const bgResult = await initializeAuth();
-                const { session: bgSession } = bgResult;
-
-                if (bgSession?.user && mountedRef.current && !user) {
-                  console.log('✅ Background auth retry succeeded');
-                  setSession(bgSession);
-                  setUser(bgSession.user);
-
-                  // Fetch profile
-                  const userProfile = await fetchProfile(bgSession.user.id);
-                  if (mountedRef.current) {
-                    setProfile(userProfile);
-                    if (userProfile) {
-                      updateLastLogin(bgSession.user.id).catch(err =>
-                        logError('Background retry update last login failed:', err, {
-                          userId: bgSession.user.id,
-                          context: 'backgroundAuthRetry'
-                        })
-                      );
-                    }
-                  }
-                }
-              } catch (bgError) {
-                console.warn('⚠️ Background auth retry failed:', bgError);
-                // Silent failure - app is already running
-              }
-            };
-
-            backgroundAuthCheck();
-          }
-        }, 2000); // Start background retry after 2 seconds
-
-      } catch (error) {
-        console.warn('⚠️ Quick auth check failed:', error);
-
-        // CRITICAL: Only clear tokens for refresh token errors, not network/permission errors
-        if (isErrorType(error, 'refreshTokenError')) {
-          console.warn('🧹 Clearing invalid tokens due to refresh token error (silent)');
-          clearAuthTokens();
-        }
-
-        // Don't show errors - app will start anyway
-      }
-
-      // Ensure we always complete initialization even if immediate timer didn't fire
-      setTimeout(() => {
-        if (mountedRef.current && !initialized) {
-          console.log('🏁 Ensuring auth initialization completes');
-          setLoading(false);
-          setInitialized(true);
-          initializingRef.current = false;
-        }
-      }, 1500);
-
-      // Aggressive fallback - never stay in loading state more than 3 seconds
-      setTimeout(() => {
-        if (mountedRef.current && loading) {
-          console.log('⚡ Aggressive fallback: forcing loading to false after 3s');
-          setLoading(false);
-          setInitialized(true);
-          initializingRef.current = false;
-        }
-      }, 3000);
+    let settled = false;
+    const finishInitialization = () => {
+      if (settled || !mountedRef.current) return;
+      settled = true;
+      setLoading(false);
     };
 
-    initializeAuthState();
+    // Safety net: never keep the app in a permanent loading state
+    const safetyTimer = setTimeout(finishInitialization, 8000);
 
-    // Listen for auth changes
-    const { data: { subscription } } = supabase.auth.onAuthStateChange(handleAuthStateChange);
+    supabase.auth.getSession()
+      .then(({ data: sessionData, error }) => {
+        if (!mountedRef.current) return;
+
+        if (error) {
+          console.warn('⚠️ Session restore error:', error.message);
+          if (isErrorType(error, 'refreshTokenError')) {
+            console.warn('🧹 Clearing invalid tokens due to refresh token error');
+            clearAuthTokens();
+          }
+        } else if (sessionData.session?.user) {
+          console.log('✅ Restored session for:', sessionData.session.user.email);
+          if (!userRef.current) {
+            void applySession(sessionData.session, 'INITIAL_SESSION');
+          }
+        } else {
+          console.log('ℹ️ No stored session found');
+        }
+      })
+      .catch(error => {
+        console.warn('⚠️ Session restore failed:', error);
+        if (isErrorType(error, 'refreshTokenError')) {
+          clearAuthTokens();
+        }
+      })
+      .finally(() => {
+        clearTimeout(safetyTimer);
+        finishInitialization();
+      });
 
     return () => {
       mountedRef.current = false;
+      clearTimeout(safetyTimer);
       subscription.unsubscribe();
     };
-  }, [fetchProfile, updateLastLogin, handleAuthStateChange, user, initialized]);
+  }, [applySession, handleAuthStateChange]);
 
   const signIn = useCallback(async (email: string, password: string) => {
     const { data, error } = await safeAuthOperation(async () => {
@@ -422,20 +303,23 @@ export const AuthProvider: React.FC<AuthProviderProps> = ({ children }) => {
 
     // Immediately update auth state to avoid UI waiting for onAuthStateChange
     try {
-      const session = (data as any)?.data?.session;
+      const session = data?.data?.session;
       const signedInUser = session?.user;
       if (signedInUser) {
+        userRef.current = signedInUser;
         setSession(session);
         setUser(signedInUser);
         // Fetch profile in background
         fetchProfile(signedInUser.id).then(setProfile).catch(() => {});
       }
-    } catch {}
+    } catch (error) {
+      logError('Error applying sign-in session:', error, { context: 'signIn' });
+    }
 
     setLoading(false);
     setTimeout(() => toast.success('Signed in successfully'), 0);
     return { error: null };
-  }, []);
+  }, [fetchProfile]);
 
   const signUp = useCallback(async (email: string, password: string, fullName?: string) => {
     const { data, error } = await safeAuthOperation(async () => {
@@ -482,6 +366,7 @@ export const AuthProvider: React.FC<AuthProviderProps> = ({ children }) => {
         console.log('✅ Supabase sign out successful');
 
         // Clear state immediately
+        userRef.current = null;
         setUser(null);
         setProfile(null);
         setSession(null);
@@ -596,6 +481,7 @@ export const AuthProvider: React.FC<AuthProviderProps> = ({ children }) => {
   // Add function to manually clear tokens
   const clearTokens = useCallback(() => {
     clearAuthTokens();
+    userRef.current = null;
     setUser(null);
     setProfile(null);
     setSession(null);
@@ -610,7 +496,7 @@ export const AuthProvider: React.FC<AuthProviderProps> = ({ children }) => {
     user,
     profile,
     session,
-    loading: loading && !forceCompletedRef.current,
+    loading,
     signIn,
     signUp,
     signOut,
