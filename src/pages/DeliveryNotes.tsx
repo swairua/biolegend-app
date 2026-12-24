@@ -79,7 +79,7 @@ export default function DeliveryNotes() {
   });
   const updateDeliveryNote = useUpdateDeliveryNote();
 
-  const deliveryNotes = deliveryNoteData?.deliveryNotes || [];
+  const deliveryNotes = (deliveryNoteData?.deliveryNotes || []).map(mapDeliveryNoteForDisplay);
   const totalCount = deliveryNoteData?.totalCount || 0;
   const filteredDeliveryNotes = deliveryNotes;
 
