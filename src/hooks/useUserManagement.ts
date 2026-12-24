@@ -147,7 +147,17 @@ export const useUserManagement = () => {
       });
 
       if (authError) {
-        throw authError;
+        let errorMessage = authError.message;
+        const response = (authError as { context?: unknown }).context;
+        if (response instanceof Response) {
+          try {
+            const errorBody = await response.clone().json();
+            if (typeof errorBody?.error === 'string') {
+              errorMessage = errorBody.error;
+            }
+          } catch {}
+        }
+        throw new Error(errorMessage);
       }
       if (!authData?.success) {
         throw new Error('User creation was not confirmed by the server');
