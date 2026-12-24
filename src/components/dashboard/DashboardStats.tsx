@@ -3,6 +3,8 @@ import { TrendingUp, TrendingDown, DollarSign, FileText, Package, Users, AlertTr
 import { cn } from '@/lib/utils';
 import { useDashboardStats, useCompanies } from '@/hooks/useDatabase';
 import { useCurrency } from '@/contexts/CurrencyContext';
+import { usePermissions } from '@/hooks/usePermissions';
+import type { Capability } from '@/utils/permissions';
 
 interface StatCardProps {
   title: string;
@@ -63,11 +65,14 @@ export function DashboardStats() {
   const currentCompany = companies?.[0];
   const { data: stats, isLoading } = useDashboardStats(currentCompany?.id);
   const { format } = useCurrency();
+  const { can } = usePermissions();
 
   if (isLoading) {
+    const visibleSkeletons = (['invoices', 'invoices', 'customers', 'inventory'] as Capability[]).filter((cap) => can(cap));
+    if (visibleSkeletons.length === 0) return null;
     return (
       <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-4">
-        {[...Array(4)].map((_, i) => (
+        {visibleSkeletons.map((_, i) => (
           <Card key={i} className="shadow-card">
             <CardHeader className="space-y-0 pb-2">
               <div className="h-4 bg-muted rounded animate-pulse"></div>
@@ -84,79 +89,98 @@ export function DashboardStats() {
 
   const formatCurrency = (amount: number) => format(amount);
 
-  const dashboardStats = [
+  const dashboardStats: (StatCardProps & { capability: Capability })[] = [
     {
       title: 'Total Revenue',
       value: formatCurrency(stats?.totalRevenue || 0),
       change: '+12.3%',
       changeType: 'increase' as const,
-      icon: DollarSign
+      icon: DollarSign,
+      capability: 'invoices',
     },
     {
       title: 'Total Invoices',
       value: (stats?.totalInvoices || 0).toString(),
       change: '+8.1%',
       changeType: 'increase' as const,
-      icon: FileText
+      icon: FileText,
+      capability: 'invoices',
     },
     {
       title: 'Active Customers',
       value: (stats?.customerCount || 0).toString(),
       change: '+5.2%',
       changeType: 'increase' as const,
-      icon: Users
+      icon: Users,
+      capability: 'customers',
     },
     {
       title: 'Products in Stock',
       value: (stats?.productCount || 0).toString(),
       change: (stats?.lowStockProducts || 0) > 0 ? `${stats?.lowStockProducts} low stock` : 'All stocked well',
       alert: (stats?.lowStockProducts || 0) > 0,
-      icon: Package
+      icon: Package,
+      capability: 'inventory',
     }
   ];
 
   // Additional stats row
-  const secondaryStats = [
+  const secondaryStats: (StatCardProps & { capability: Capability })[] = [
     {
       title: 'Total Payments Received',
       value: formatCurrency(stats?.totalPayments || 0),
-      icon: CheckCircle
+      icon: CheckCircle,
+      capability: 'payments',
     },
     {
       title: 'Outstanding Invoices',
       value: (stats?.pendingInvoices || 0).toString(),
       alert: (stats?.pendingInvoices || 0) > 0,
-      icon: AlertTriangle
+      icon: AlertTriangle,
+      capability: 'invoices',
     },
     {
       title: 'Outstanding Amount',
       value: formatCurrency((stats?.totalRevenue || 0) - (stats?.totalPayments || 0)),
       alert: ((stats?.totalRevenue || 0) - (stats?.totalPayments || 0)) > 0,
-      icon: DollarSign
+      icon: DollarSign,
+      capability: 'invoices',
     },
     {
       title: 'Low Stock Alerts',
       value: (stats?.lowStockProducts || 0).toString(),
       alert: (stats?.lowStockProducts || 0) > 0,
-      icon: Package
+      icon: Package,
+      capability: 'inventory',
     }
   ];
+
+  const visiblePrimary = dashboardStats.filter((stat) => can(stat.capability));
+  const visibleSecondary = secondaryStats.filter((stat) => can(stat.capability));
+
+  if (visiblePrimary.length === 0 && visibleSecondary.length === 0) {
+    return null;
+  }
 
   return (
     <div className="space-y-4">
       {/* Primary Stats */}
-      <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-4">
-        {dashboardStats.map((stat) => (
-          <StatCard key={stat.title} {...stat} />
-        ))}
-      </div>
+      {visiblePrimary.length > 0 && (
+        <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-4">
+          {visiblePrimary.map(({ capability, ...stat }) => (
+            <StatCard key={stat.title} {...stat} />
+          ))}
+        </div>
+      )}
       
       {/* Secondary Stats */}
-      <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-4">
-        {secondaryStats.map((stat) => (
-          <StatCard key={stat.title} {...stat} />
-        ))}
-      </div>
+      {visibleSecondary.length > 0 && (
+        <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-4">
+          {visibleSecondary.map(({ capability, ...stat }) => (
+            <StatCard key={stat.title} {...stat} />
+          ))}
+        </div>
+      )}
     </div>
   );
 }

@@ -7,6 +7,7 @@ import { useCurrency } from '@/contexts/CurrencyContext';
 import { normalizeInvoiceAmount, convertAmount } from '@/utils/currency';
 import { useInvoicesFixed as useInvoices } from '@/hooks/useInvoicesFixed';
 import { Skeleton } from '@/components/ui/skeleton';
+import { usePermissions } from '@/hooks/usePermissions';
 
 interface Activity {
   id: string;
@@ -52,11 +53,15 @@ function getTypeIcon(type: Activity['type']) {
 export function RecentActivity() {
   const { data: companies } = useCompanies();
   const currentCompany = companies?.[0];
-  const { data: invoices, isLoading: invoicesLoading } = useInvoices(currentCompany?.id);
-  const { data: payments, isLoading: paymentsLoading } = usePayments(currentCompany?.id);
-  const { data: remittances, isLoading: remittancesLoading } = useRemittanceAdvice(currentCompany?.id);
+  const { can } = usePermissions();
+  const canInvoices = can('invoices');
+  const canPayments = can('payments');
 
-  const isLoading = invoicesLoading || paymentsLoading || remittancesLoading;
+  const { data: invoices, isLoading: invoicesLoading } = useInvoices(canInvoices ? currentCompany?.id : undefined);
+  const { data: payments, isLoading: paymentsLoading } = usePayments(canPayments ? currentCompany?.id : undefined);
+  const { data: remittances, isLoading: remittancesLoading } = useRemittanceAdvice(canPayments ? currentCompany?.id : undefined);
+
+  const isLoading = (canInvoices && invoicesLoading) || (canPayments && (paymentsLoading || remittancesLoading));
 
   const { currency, rate, format } = useCurrency();
   const formatCurrency = (amount: number) => format(amount);
@@ -65,7 +70,7 @@ export function RecentActivity() {
   const activities: Activity[] = [];
 
   // Add invoices
-  if (invoices) {
+  if (canInvoices && invoices) {
     invoices.slice(0, 3).forEach(invoice => {
       activities.push({
         id: `invoice-${invoice.id}`,
@@ -80,7 +85,7 @@ export function RecentActivity() {
   }
 
   // Add payments
-  if (payments) {
+  if (canPayments && payments) {
     payments.slice(0, 2).forEach(payment => {
       activities.push({
         id: `payment-${payment.id}`,
@@ -95,7 +100,7 @@ export function RecentActivity() {
   }
 
   // Add remittance advice
-  if (remittances) {
+  if (canPayments && remittances) {
     remittances.slice(0, 1).forEach(remittance => {
       activities.push({
         id: `remittance-${remittance.id}`,
@@ -107,6 +112,10 @@ export function RecentActivity() {
         timestamp: new Date(remittance.created_at || '')
       });
     });
+  }
+
+  if (!canInvoices && !canPayments) {
+    return null;
   }
 
   // Sort by timestamp (most recent first)

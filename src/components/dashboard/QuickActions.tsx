@@ -9,6 +9,8 @@ import {
   DollarSign
 } from 'lucide-react';
 import { Link } from 'react-router-dom';
+import { usePermissions } from '@/hooks/usePermissions';
+import type { Capability } from '@/utils/permissions';
 
 interface QuickAction {
   title: string;
@@ -16,6 +18,7 @@ interface QuickAction {
   icon: React.ComponentType<{ className?: string }>;
   variant: 'default' | 'success' | 'primary-gradient' | 'warning';
   href: string;
+  capability: Capability;
 }
 
 const quickActions: QuickAction[] = [
@@ -24,46 +27,58 @@ const quickActions: QuickAction[] = [
     description: 'Create a new quotation for a customer',
     icon: FileText,
     variant: 'primary-gradient',
-    href: '/quotations/new'
+    href: '/quotations/new',
+    capability: 'quotations',
   },
   {
     title: 'New Invoice',
     description: 'Generate an invoice from quotation',
     icon: Receipt,
     variant: 'success',
-    href: '/invoices/new'
+    href: '/invoices/new',
+    capability: 'invoices',
   },
   {
     title: 'Add Customer',
     description: 'Register a new customer',
     icon: Users,
     variant: 'default',
-    href: '/customers/new'
+    href: '/customers/new',
+    capability: 'customersManage',
   },
   {
     title: 'Stock Entry',
     description: 'Add new inventory items',
     icon: Package,
     variant: 'warning',
-    href: '/inventory/new'
+    href: '/inventory/new',
+    capability: 'inventory',
   },
   {
     title: 'Record Payment',
     description: 'Log customer payment',
     icon: DollarSign,
     variant: 'success',
-    href: '/payments/new'
+    href: '/payments/new',
+    capability: 'payments',
   }
 ];
 
 export function QuickActions() {
+  const { can } = usePermissions();
+  const visibleActions = quickActions.filter((action) => can(action.capability));
+
+  if (visibleActions.length === 0) {
+    return null;
+  }
+
   return (
     <Card className="shadow-card">
       <CardHeader>
         <CardTitle className="text-lg font-semibold">Quick Actions</CardTitle>
       </CardHeader>
       <CardContent className="grid gap-3 md:grid-cols-2 lg:grid-cols-1">
-        {quickActions.map((action) => (
+        {visibleActions.map((action) => (
           <Button
             key={action.title}
             variant={action.variant}
