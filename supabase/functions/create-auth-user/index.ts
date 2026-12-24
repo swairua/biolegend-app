@@ -25,24 +25,46 @@ serve(async (req) => {
 
   try {
     const supabaseUrl = Deno.env.get('SUPABASE_URL') ?? '';
+    const anonKey = Deno.env.get('SUPABASE_ANON_KEY') ?? '';
     const serviceRoleKey = Deno.env.get('SUPABASE_SERVICE_ROLE_KEY') ?? '';
 
-    if (!supabaseUrl || !serviceRoleKey) {
+    if (!supabaseUrl || !anonKey || !serviceRoleKey) {
       return new Response(JSON.stringify({ error: 'Missing Supabase configuration' }), { status: 500, headers: corsHeaders });
     }
 
-    const payload: CreateUserPayload = await req.json();
+    const authorization = req.headers.get('Authorization');
+    if (!authorization) {
+      return new Response(JSON.stringify({ error: 'Authentication required' }), { status: 401, headers: corsHeaders });
+    }
 
-    if (!payload.email || !payload.password) {
+    const supabaseUser = createClient(supabaseUrl, anonKey, {
+      global: { headers: { Authorization: authorization } },
+      auth: { autoRefreshToken: false, persistSession: false },
+    });
+    const { data: userData, error: userError } = await supabaseUser.auth.getUser();
+    if (userError || !userData.user) {
+      return new Response(JSON.stringify({ error: 'Authentication required' }), { status: 401, headers: corsHeaders });
+    }
+
+    const { data: profile, error: profileError } = await supabaseUser
+      .from('profiles')
+      .select('role, company_id')
+      .eq('id', userData.user.id)
+      .single();
+    if (profileError || profile?.role !== 'admin' || !profile.company_id) {
+      return new Response(JSON.stringify({ error: 'Admin access required' }), { status: 403, headers: corsHeaders });
+    }
+
+    const payload: CreateUserPayload = await req.json();
+    if (typeof payload.email !== 'string' || !payload.email.trim() || typeof payload.password !== 'string' || !payload.password) {
       return new Response(JSON.stringify({ error: 'Missing required fields: email, password' }), { status: 400, headers: corsHeaders });
     }
 
     const supabaseAdmin = createClient(supabaseUrl, serviceRoleKey, {
       auth: { autoRefreshToken: false, persistSession: false },
     });
-
     const { data, error } = await supabaseAdmin.auth.admin.createUser({
-      email: payload.email,
+      email: payload.email.trim(),
       password: payload.password,
       email_confirm: true,
       user_metadata: { full_name: payload.full_name },
