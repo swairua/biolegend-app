@@ -50,12 +50,12 @@ serve(async (req) => {
       return new Response(JSON.stringify({ error: 'Authentication required' }), { status: 401, headers: corsHeaders });
     }
 
-    const { data: profile, error: profileError } = await supabaseUser
+    const { data: profile, error: adminProfileError } = await supabaseUser
       .from('profiles')
       .select('role, company_id')
       .eq('id', userData.user.id)
       .single();
-    if (profileError || profile?.role !== 'admin' || !profile.company_id) {
+    if (adminProfileError || profile?.role !== 'admin' || !profile.company_id) {
       return new Response(JSON.stringify({ error: 'Admin access required' }), { status: 403, headers: corsHeaders });
     }
 
