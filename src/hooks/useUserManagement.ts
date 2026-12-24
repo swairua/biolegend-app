@@ -157,20 +157,11 @@ export const useUserManagement = () => {
           authError.status === 403;
 
         if (isPrivilegeError) {
-          // Fall back to edge function that uses service_role to create the auth user.
-          // Pass the caller's own session token; the edge function verifies admin rights server-side.
-          const { data: session } = await supabase.auth.getSession();
-          const token = session?.session?.access_token;
-
-          if (!token) {
-            throw new Error('No active session. Please sign in again.');
-          }
-
+          // Fall back to edge function that uses service_role to create the auth user
           const edgeResponse = await fetch(`${import.meta.env.VITE_SUPABASE_URL}/functions/v1/create-auth-user`, {
             method: 'POST',
             headers: {
               'Content-Type': 'application/json',
-              Authorization: `Bearer ${token}`,
             },
             body: JSON.stringify({
               email: userData.email,
