@@ -179,7 +179,12 @@ export const useUserManagement = () => {
             }),
           });
 
-          const edgeResult = await edgeResponse.json();
+          let edgeResult: any = {};
+          try {
+            edgeResult = await edgeResponse.json();
+          } catch {
+            edgeResult = { error: `HTTP ${edgeResponse.status}: ${edgeResponse.statusText}` };
+          }
           if (!edgeResponse.ok || edgeResult.error) {
             throw new Error(edgeResult.error || 'Failed to create auth user via edge function');
           }
