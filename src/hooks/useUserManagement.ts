@@ -136,7 +136,7 @@ export const useUserManagement = () => {
       // Create auth user with admin password
       // NOTE: supabase.auth.admin.createUser requires service_role key or server-side execution.
       // From browser client with anon key, this will fail with insufficient privileges.
-      // This is a known Supabase limitation - admin operations require server-side privileges.
+      // Fall back to the create-auth-user edge function (service_role) when it does.
       const { data: authData, error: authError } = await supabase.auth.admin.createUser({
         email: userData.email,
         password: userData.password || generateTemporaryPassword(),
@@ -146,11 +146,10 @@ export const useUserManagement = () => {
         },
       });
 
+      let authUserId = authData?.user?.id;
+
       // Handle auth creation result
       if (authError) {
-        // If insufficient privileges, throw with helpful message
-        // supabase.auth.admin.createUser requires service_role key (not available from browser anon key).
-        // 403 "User not allowed" or "inadequate privilege" means same thing: admin auth ops need server-side.
         const isPrivilegeError =
           authError.message?.includes('inadequate privilege') ||
           authError.message?.includes('privileges') ||
@@ -158,17 +157,45 @@ export const useUserManagement = () => {
           authError.status === 403;
 
         if (isPrivilegeError) {
-          // Don't throw - instead, proceed with profile creation only
-          // The admin will need to create the auth user via dashboard or service role
-          authError.userMessage = 'Admin user creation requires service role privileges. Profile created with pending auth status. Admin should create auth user via Supabase Dashboard → Authentication → Users.';
+          // Fall back to edge function that uses service_role to create the auth user
+          try {
+            const supabaseUrl = Deno.env?.('SUPABASE_URL') ?? import.meta.env.VITE_SUPABASE_URL;
+            const serviceRoleKey = Deno.env?.('SUPABASE_SERVICE_ROLE_KEY') ?? import.meta.env.VITE_SUPABASE_SERVICE_ROLE_KEY;
+
+            if (!supabaseUrl || !serviceRoleKey) {
+              throw new Error('Admin user creation requires service role privileges. Create the auth user via Supabase Dashboard → Authentication → Users, then retry.');
+            }
+
+            const edgeResponse = await fetch(`${supabaseUrl}/functions/v1/create-auth-user`, {
+              method: 'POST',
+              headers: {
+                'Content-Type': 'application/json',
+                Authorization: `Bearer ${serviceRoleKey}`,
+              },
+              body: JSON.stringify({
+                email: userData.email,
+                password: userData.password || generateTemporaryPassword(),
+                full_name: userData.full_name,
+              }),
+            });
+
+            const edgeResult = await edgeResponse.json();
+            if (!edgeResponse.ok || edgeResult.error) {
+              throw new Error(edgeResult.error || 'Failed to create auth user via edge function');
+            }
+
+            authUserId = edgeResult.user?.id;
+          } catch (edgeErr) {
+            const edgeErrorMsg = edgeErr instanceof Error ? edgeErr.message : String(edgeErr);
+            toast.error(`Auth user creation failed: ${edgeErrorMsg}`);
+            return { success: false, error: edgeErrorMsg };
+          }
         } else {
           throw authError;
         }
       }
 
       // Update or create profile with the requested role and company
-      // This works regardless of auth creation success because RLS policies
-      // are based on the profiles table, not auth users table
       const profileData = {
         full_name: userData.full_name,
         role: userData.role,
@@ -176,31 +203,24 @@ export const useUserManagement = () => {
         company_id: currentUser.company_id,
         department: userData.department,
         position: userData.position,
-        status: authData?.user?.id ? 'active' : 'pending', // active if auth user created, pending otherwise
+        status: authUserId ? 'active' : 'pending',
       };
 
-      // If auth user was created, update their profile; otherwise create profile
-      // with the email as identifier (admin will later confirm auth user)
-      let profileError;
-      if (authData?.user?.id) {
-        profileError = await supabase
+      // If auth user was created, update their profile
+      if (authUserId) {
+        const { error: profileError } = await supabase
           .from('profiles')
-          .update(profileData)
-          .eq('id', authData.user.id);
-      } else {
-        // Create profile without auth user ID - admin will link later
-        // Use a temp UUID as ID, admin will update after creating auth user
-        profileError = await supabase
-          .from('profiles')
-          .insert({
-            id: crypto.randomUUID(),
+          .upsert({
+            id: authUserId,
             ...profileData,
             email: userData.email,
-          });
-      }
+          }, { onConflict: 'id' });
 
-      if (profileError) {
-        throw profileError;
+        if (profileError) {
+          throw profileError;
+        }
+      } else {
+        throw new Error('Auth user ID is required to create profile');
       }
 
       // Always refresh users list
