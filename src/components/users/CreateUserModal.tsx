@@ -17,7 +17,7 @@ import {
   SelectTrigger,
   SelectValue,
 } from '@/components/ui/select';
-import { Loader2, Mail, User, Phone, Building, MapPin } from 'lucide-react';
+import { Loader2, Mail, User, Phone, Building, MapPin, Lock } from 'lucide-react';
 import { UserRole } from '@/contexts/AuthContext';
 import { CreateUserData } from '@/hooks/useUserManagement';
 
