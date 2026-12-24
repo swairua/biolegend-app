@@ -127,7 +127,7 @@ export const useUserManagement = () => {
         .from('profiles')
         .select('id')
         .eq('email', userData.email)
-        .single();
+        .maybeSingle();
 
       if (existingUser) {
         return { success: false, error: 'User with this email already exists' };
