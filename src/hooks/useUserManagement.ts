@@ -149,7 +149,15 @@ export const useUserManagement = () => {
       // Handle auth creation result
       if (authError) {
         // If insufficient privileges, throw with helpful message
-        if (authError.message?.includes('inadequate privilege') || authError.message?.includes('privileges')) {
+        // supabase.auth.admin.createUser requires service_role key (not available from browser anon key).
+        // 403 "User not allowed" or "inadequate privilege" means same thing: admin auth ops need server-side.
+        const isPrivilegeError =
+          authError.message?.includes('inadequate privilege') ||
+          authError.message?.includes('privileges') ||
+          authError.message?.includes('User not allowed') ||
+          authError.status === 403;
+
+        if (isPrivilegeError) {
           // Don't throw - instead, proceed with profile creation only
           // The admin will need to create the auth user via dashboard or service role
           authError.userMessage = 'Admin user creation requires service role privileges. Profile created with pending auth status. Admin should create auth user via Supabase Dashboard → Authentication → Users.';
