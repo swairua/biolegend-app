@@ -31,12 +31,44 @@ serve(async (req) => {
       return new Response(JSON.stringify({ error: 'Missing Supabase configuration' }), { status: 500, headers: corsHeaders });
     }
 
+    // Verify caller's session token
+    const authHeader = req.headers.get('Authorization');
+    if (!authHeader?.startsWith('Bearer ')) {
+      return new Response(JSON.stringify({ error: 'Missing or invalid Authorization header' }), { status: 401, headers: corsHeaders });
+    }
+
+    const callerToken = authHeader.substring(7);
+
+    // Create client with caller's token to verify they are an admin
+    const callerClient = createClient(supabaseUrl, serviceRoleKey, {
+      global: { headers: { Authorization: `Bearer ${callerToken}` } },
+      auth: { autoRefreshToken: false, persistSession: false },
+    });
+
+    const { data: { user: callerUser }, error: callerError } = await callerClient.auth.getUser();
+
+    if (callerError || !callerUser) {
+      return new Response(JSON.stringify({ error: 'Unauthorized: invalid session' }), { status: 401, headers: corsHeaders });
+    }
+
+    // Verify caller is an admin by checking their profile
+    const { data: profile, error: profileError } = await callerClient
+      .from('profiles')
+      .select('role')
+      .eq('id', callerUser.id)
+      .single();
+
+    if (profileError || profile?.role !== 'admin') {
+      return new Response(JSON.stringify({ error: 'Unauthorized: admin access required' }), { status: 403, headers: corsHeaders });
+    }
+
     const payload: CreateUserPayload = await req.json();
 
     if (!payload.email || !payload.password) {
       return new Response(JSON.stringify({ error: 'Missing required fields: email, password' }), { status: 400, headers: corsHeaders });
     }
 
+    // Use service_role key to create the auth user (bypasses RLS)
     const supabaseAdmin = createClient(supabaseUrl, serviceRoleKey, {
       auth: { autoRefreshToken: false, persistSession: false },
     });

@@ -157,39 +157,34 @@ export const useUserManagement = () => {
           authError.status === 403;
 
         if (isPrivilegeError) {
-          // Fall back to edge function that uses service_role to create the auth user
-          try {
-            const supabaseUrl = Deno.env?.('SUPABASE_URL') ?? import.meta.env.VITE_SUPABASE_URL;
-            const serviceRoleKey = Deno.env?.('SUPABASE_SERVICE_ROLE_KEY') ?? import.meta.env.VITE_SUPABASE_SERVICE_ROLE_KEY;
+          // Fall back to edge function that uses service_role to create the auth user.
+          // Pass the caller's own session token; the edge function verifies admin rights server-side.
+          const { data: session } = await supabase.auth.getSession();
+          const token = session?.session?.access_token;
 
-            if (!supabaseUrl || !serviceRoleKey) {
-              throw new Error('Admin user creation requires service role privileges. Create the auth user via Supabase Dashboard → Authentication → Users, then retry.');
-            }
-
-            const edgeResponse = await fetch(`${supabaseUrl}/functions/v1/create-auth-user`, {
-              method: 'POST',
-              headers: {
-                'Content-Type': 'application/json',
-                Authorization: `Bearer ${serviceRoleKey}`,
-              },
-              body: JSON.stringify({
-                email: userData.email,
-                password: userData.password || generateTemporaryPassword(),
-                full_name: userData.full_name,
-              }),
-            });
-
-            const edgeResult = await edgeResponse.json();
-            if (!edgeResponse.ok || edgeResult.error) {
-              throw new Error(edgeResult.error || 'Failed to create auth user via edge function');
-            }
-
-            authUserId = edgeResult.user?.id;
-          } catch (edgeErr) {
-            const edgeErrorMsg = edgeErr instanceof Error ? edgeErr.message : String(edgeErr);
-            toast.error(`Auth user creation failed: ${edgeErrorMsg}`);
-            return { success: false, error: edgeErrorMsg };
+          if (!token) {
+            throw new Error('No active session. Please sign in again.');
           }
+
+          const edgeResponse = await fetch(`${import.meta.env.VITE_SUPABASE_URL}/functions/v1/create-auth-user`, {
+            method: 'POST',
+            headers: {
+              'Content-Type': 'application/json',
+              Authorization: `Bearer ${token}`,
+            },
+            body: JSON.stringify({
+              email: userData.email,
+              password: userData.password || generateTemporaryPassword(),
+              full_name: userData.full_name,
+            }),
+          });
+
+          const edgeResult = await edgeResponse.json();
+          if (!edgeResponse.ok || edgeResult.error) {
+            throw new Error(edgeResult.error || 'Failed to create auth user via edge function');
+          }
+
+          authUserId = edgeResult.user?.id;
         } else {
           throw authError;
         }
