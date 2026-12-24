@@ -189,12 +189,13 @@ export const useUserManagement = () => {
           .eq('id', authData.user.id);
       } else {
         // Create profile without auth user ID - admin will link later
-        // Use a temp approach: create profile and admin will sign them in or create auth user
+        // Use a temp UUID as ID, admin will update after creating auth user
         profileError = await supabase
           .from('profiles')
           .insert({
-            id: userData.email, // Use email as temporary ID, admin will update
+            id: crypto.randomUUID(),
             ...profileData,
+            email: userData.email,
           });
       }
 
