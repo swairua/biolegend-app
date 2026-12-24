@@ -600,6 +600,7 @@ export default function UserManagement() {
         onOpenChange={(open) => !open && setModalState({ type: null })}
         onCreateUser={handleCreateUser}
         loading={loading}
+        showPasswordField
       />
 
       <EditUserModal

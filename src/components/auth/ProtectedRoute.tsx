@@ -90,7 +90,7 @@ export function ProtectedRoute({
     );
   }
 
-  if (requireAuth && isAuthenticated && (!roleAllowed || !capabilityAllowed)) {
+  if (requireAuth && isAuthenticated && !grace && (!roleAllowed || !capabilityAllowed)) {
     return fallback || (
       <div className="flex items-center justify-center min-h-[400px]">
         <Card className="w-full max-w-md text-center">
