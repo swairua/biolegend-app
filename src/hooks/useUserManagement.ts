@@ -122,107 +122,39 @@ export const useUserManagement = () => {
     setLoading(true);
 
     try {
-      // Check if user already exists in profiles
-      const { data: existingUser } = await supabase
-        .from('profiles')
-        .select('id')
-        .eq('email', userData.email)
-        .single();
-
-      if (existingUser) {
-        return { success: false, error: 'User with this email already exists' };
-      }
-
-      // Create auth user with admin password
-      // NOTE: supabase.auth.admin.createUser requires service_role key or server-side execution.
-      // From browser client with anon key, this will fail with insufficient privileges.
-      // Fall back to the create-auth-user edge function (service_role) when it does.
-      const { data: authData, error: authError } = await supabase.auth.admin.createUser({
-        email: userData.email,
-        password: userData.password || generateTemporaryPassword(),
-        email_confirm: true,
-        user_metadata: {
+      const password = userData.password || generateTemporaryPassword();
+      const { data: authData, error: authError } = await supabase.functions.invoke('create-auth-user', {
+        body: {
+          email: userData.email,
+          password,
           full_name: userData.full_name,
+          role: userData.role,
+          phone: userData.phone,
+          department: userData.department,
+          position: userData.position,
         },
       });
 
-      let authUserId = authData?.user?.id;
-
-      // Handle auth creation result
       if (authError) {
-        const isPrivilegeError =
-          authError.message?.includes('inadequate privilege') ||
-          authError.message?.includes('privileges') ||
-          authError.message?.includes('User not allowed') ||
-          authError.status === 403;
-
-        if (isPrivilegeError) {
-          // Fall back to edge function that uses service_role to create the auth user
-          const edgeResponse = await fetch(`${import.meta.env.VITE_SUPABASE_URL}/functions/v1/create-auth-user`, {
-            method: 'POST',
-            headers: {
-              'Content-Type': 'application/json',
-            },
-            body: JSON.stringify({
-              email: userData.email,
-              password: userData.password || generateTemporaryPassword(),
-              full_name: userData.full_name,
-            }),
-          });
-
-          let edgeResult: any = {};
+        let errorMessage = authError.message;
+        const response = (authError as { context?: unknown }).context;
+        if (response instanceof Response) {
           try {
-            edgeResult = await edgeResponse.json();
-          } catch {
-            edgeResult = { error: `HTTP ${edgeResponse.status}: ${edgeResponse.statusText}` };
-          }
-          if (!edgeResponse.ok || edgeResult.error) {
-            throw new Error(edgeResult.error || 'Failed to create auth user via edge function');
-          }
-
-          authUserId = edgeResult.user?.id;
-        } else {
-          throw authError;
+            const errorBody = await response.clone().json();
+            if (typeof errorBody?.error === 'string') {
+              errorMessage = errorBody.error;
+            }
+          } catch {}
         }
+        throw new Error(errorMessage);
+      }
+      if (!authData?.success) {
+        throw new Error('User creation was not confirmed by the server');
       }
 
-      // Update or create profile with the requested role and company
-      const profileData = {
-        full_name: userData.full_name,
-        role: userData.role,
-        phone: userData.phone,
-        company_id: currentUser.company_id,
-        department: userData.department,
-        position: userData.position,
-        status: authUserId ? 'active' : 'pending',
-      };
-
-      // If auth user was created, update their profile
-      if (authUserId) {
-        const { error: profileError } = await supabase
-          .from('profiles')
-          .upsert({
-            id: authUserId,
-            ...profileData,
-            email: userData.email,
-          }, { onConflict: 'id' });
-
-        if (profileError) {
-          throw profileError;
-        }
-      } else {
-        throw new Error('Auth user ID is required to create profile');
-      }
-
-      // Always refresh users list
       await fetchUsers();
-
-      const successMessage = authData?.user?.id
-        ? 'User created successfully with auth account and profile.'
-        : 'Profile created. Admin must create auth user via Supabase Dashboard → Authentication → Users.';
-
-      toast.success(successMessage);
-      return { success: true, authCreated: !!authData?.user?.id };
+      toast.success('User created successfully with auth account and profile.');
+      return { success: true };
     } catch (err) {
       const errorMessage = parseErrorMessageWithCodes(err, 'user creation');
       console.error('Error creating user:', err);
