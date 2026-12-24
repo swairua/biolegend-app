@@ -122,17 +122,6 @@ export const useUserManagement = () => {
     setLoading(true);
 
     try {
-      // Check if user already exists in profiles
-      const { data: existingUser } = await supabase
-        .from('profiles')
-        .select('id')
-        .eq('email', userData.email)
-        .maybeSingle();
-
-      if (existingUser) {
-        return { success: false, error: 'User with this email already exists' };
-      }
-
       const password = userData.password || generateTemporaryPassword();
       const { data: authData, error: authError } = await supabase.functions.invoke('create-auth-user', {
         body: {

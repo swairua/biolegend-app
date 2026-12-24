@@ -74,8 +74,50 @@ serve(async (req) => {
     const supabaseAdmin = createClient(supabaseUrl, serviceRoleKey, {
       auth: { autoRefreshToken: false, persistSession: false },
     });
+    const email = payload.email.trim().toLowerCase();
+    const { data: existingProfile, error: existingProfileError } = await supabaseAdmin
+      .from('profiles')
+      .select('id, company_id')
+      .ilike('email', email)
+      .maybeSingle();
+
+    if (existingProfileError) {
+      return new Response(JSON.stringify({ error: existingProfileError.message }), { status: 500, headers: corsHeaders });
+    }
+
+    if (existingProfile) {
+      if (existingProfile.company_id) {
+        return new Response(JSON.stringify({ error: 'User with this email already belongs to a company' }), { status: 409, headers: corsHeaders });
+      }
+
+      const { data: updatedProfile, error: updateProfileError } = await supabaseAdmin
+        .from('profiles')
+        .update({
+          full_name: payload.full_name,
+          role: payload.role,
+          phone: payload.phone,
+          department: payload.department,
+          position: payload.position,
+          company_id: profile.company_id,
+          status: 'active',
+        })
+        .eq('id', existingProfile.id)
+        .is('company_id', null)
+        .select('id')
+        .maybeSingle();
+
+      if (updateProfileError) {
+        return new Response(JSON.stringify({ error: `Failed to assign existing profile: ${updateProfileError.message}` }), { status: 500, headers: corsHeaders });
+      }
+      if (!updatedProfile) {
+        return new Response(JSON.stringify({ error: 'User profile changed during setup. Please try again.' }), { status: 409, headers: corsHeaders });
+      }
+
+      return new Response(JSON.stringify({ success: true, user: { id: updatedProfile.id } }), { status: 200, headers: corsHeaders });
+    }
+
     const { data, error } = await supabaseAdmin.auth.admin.createUser({
-      email: payload.email.trim(),
+      email,
       password: payload.password,
       email_confirm: true,
       user_metadata: { full_name: payload.full_name },
@@ -85,9 +127,9 @@ serve(async (req) => {
       return new Response(JSON.stringify({ error: error.message }), { status: 400, headers: corsHeaders });
     }
 
-    const { error: profileError } = await supabaseAdmin.from('profiles').upsert({
+    const { error: profileCreationError } = await supabaseAdmin.from('profiles').upsert({
       id: data.user.id,
-      email: data.user.email ?? payload.email.trim(),
+      email: data.user.email ?? email,
       full_name: payload.full_name,
       role: payload.role,
       phone: payload.phone,
@@ -97,12 +139,12 @@ serve(async (req) => {
       status: 'active',
     }, { onConflict: 'id' });
 
-    if (profileError) {
+    if (profileCreationError) {
       const { error: cleanupError } = await supabaseAdmin.auth.admin.deleteUser(data.user.id);
       if (cleanupError) {
         console.error('Failed to remove Auth user after profile creation failed:', cleanupError);
       }
-      return new Response(JSON.stringify({ error: `Failed to create user profile: ${profileError.message}` }), { status: 500, headers: corsHeaders });
+      return new Response(JSON.stringify({ error: `Failed to create user profile: ${profileCreationError.message}` }), { status: 500, headers: corsHeaders });
     }
 
     return new Response(JSON.stringify({ success: true, user: { id: data.user.id } }), { status: 200, headers: corsHeaders });
