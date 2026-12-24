@@ -12,6 +12,10 @@ interface CreateUserPayload {
   email: string;
   password: string;
   full_name?: string;
+  role: 'admin' | 'accountant' | 'stock_manager' | 'user';
+  phone?: string;
+  department?: string;
+  position?: string;
 }
 
 serve(async (req) => {
@@ -56,8 +60,15 @@ serve(async (req) => {
     }
 
     const payload: CreateUserPayload = await req.json();
-    if (typeof payload.email !== 'string' || !payload.email.trim() || typeof payload.password !== 'string' || !payload.password) {
-      return new Response(JSON.stringify({ error: 'Missing required fields: email, password' }), { status: 400, headers: corsHeaders });
+    const allowedRoles = ['admin', 'accountant', 'stock_manager', 'user'];
+    if (
+      typeof payload.email !== 'string' ||
+      !payload.email.trim() ||
+      typeof payload.password !== 'string' ||
+      !payload.password ||
+      !allowedRoles.includes(payload.role)
+    ) {
+      return new Response(JSON.stringify({ error: 'Valid email, password, and role are required' }), { status: 400, headers: corsHeaders });
     }
 
     const supabaseAdmin = createClient(supabaseUrl, serviceRoleKey, {
@@ -74,7 +85,27 @@ serve(async (req) => {
       return new Response(JSON.stringify({ error: error.message }), { status: 400, headers: corsHeaders });
     }
 
-    return new Response(JSON.stringify({ success: true, user: data.user }), { status: 200, headers: corsHeaders });
+    const { error: profileError } = await supabaseAdmin.from('profiles').upsert({
+      id: data.user.id,
+      email: data.user.email ?? payload.email.trim(),
+      full_name: payload.full_name,
+      role: payload.role,
+      phone: payload.phone,
+      department: payload.department,
+      position: payload.position,
+      company_id: profile.company_id,
+      status: 'active',
+    }, { onConflict: 'id' });
+
+    if (profileError) {
+      const { error: cleanupError } = await supabaseAdmin.auth.admin.deleteUser(data.user.id);
+      if (cleanupError) {
+        console.error('Failed to remove Auth user after profile creation failed:', cleanupError);
+      }
+      return new Response(JSON.stringify({ error: `Failed to create user profile: ${profileError.message}` }), { status: 500, headers: corsHeaders });
+    }
+
+    return new Response(JSON.stringify({ success: true, user: { id: data.user.id } }), { status: 200, headers: corsHeaders });
   } catch (error) {
     return new Response(JSON.stringify({ error: error instanceof Error ? error.message : 'Unknown error' }), { status: 500, headers: corsHeaders });
   }

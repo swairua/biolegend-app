@@ -139,52 +139,23 @@ export const useUserManagement = () => {
           email: userData.email,
           password,
           full_name: userData.full_name,
+          role: userData.role,
+          phone: userData.phone,
+          department: userData.department,
+          position: userData.position,
         },
       });
 
       if (authError) {
         throw authError;
       }
-
-      const authUserId = authData?.user?.id;
-
-      // Update or create profile with the requested role and company
-      const profileData = {
-        full_name: userData.full_name,
-        role: userData.role,
-        phone: userData.phone,
-        company_id: currentUser.company_id,
-        department: userData.department,
-        position: userData.position,
-        status: authUserId ? 'active' : 'pending',
-      };
-
-      // If auth user was created, update their profile
-      if (authUserId) {
-        const { error: profileError } = await supabase
-          .from('profiles')
-          .upsert({
-            id: authUserId,
-            ...profileData,
-            email: userData.email,
-          }, { onConflict: 'id' });
-
-        if (profileError) {
-          throw profileError;
-        }
-      } else {
-        throw new Error('Auth user ID is required to create profile');
+      if (!authData?.success) {
+        throw new Error('User creation was not confirmed by the server');
       }
 
-      // Always refresh users list
       await fetchUsers();
-
-      const successMessage = authData?.user?.id
-        ? 'User created successfully with auth account and profile.'
-        : 'Profile created. Admin must create auth user via Supabase Dashboard → Authentication → Users.';
-
-      toast.success(successMessage);
-      return { success: true, authCreated: !!authData?.user?.id };
+      toast.success('User created successfully with auth account and profile.');
+      return { success: true };
     } catch (err) {
       const errorMessage = parseErrorMessageWithCodes(err, 'user creation');
       console.error('Error creating user:', err);
