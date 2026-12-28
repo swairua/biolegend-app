@@ -83,6 +83,7 @@ export function EditInvoiceModal({ open, onOpenChange, onSuccess, invoice }: Edi
 
   const [currencyCode, setCurrencyCode] = useState<'KES' | 'USD'>(invoice?.currency_code || 'KES');
   const [exchangeRate, setExchangeRate] = useState<number>(invoice?.exchange_rate || 1);
+  const [paidAmount, setPaidAmount] = useState<number>(Number((invoice as any)?.paid_amount || 0));
   const previousRateRef = useRef<number>(1);
 
   const formatInvoiceCurrency = (amount: number) => {
@@ -181,6 +182,9 @@ export function EditInvoiceModal({ open, onOpenChange, onSuccess, invoice }: Edi
       setCurrencyCode(invoiceCurrency);
       setExchangeRate(invoiceRate);
       previousRateRef.current = invoiceRate;
+      const storedPaid = Number((invoice as any).paid_amount || 0);
+      const displayPaid = invoiceCurrency === 'USD' ? (storedPaid / (invoiceRate || 1)) : storedPaid;
+      setPaidAmount(Number(displayPaid.toFixed(2)));
 
       // Capture locked rate info if invoice was created in USD
       if (invoice.currency_code === 'USD' && invoice.exchange_rate) {
@@ -473,7 +477,8 @@ export function EditInvoiceModal({ open, onOpenChange, onSuccess, invoice }: Edi
   }, 0);
   const taxAmount = items.reduce((sum, item) => sum + (item.tax_amount || 0), 0);
   const totalAmount = items.reduce((sum, item) => sum + item.line_total, 0);
-  const balanceDue = totalAmount - (invoice?.paid_amount || 0);
+  const paidAmountKes = currencyCode === 'USD' ? (Number(paidAmount) || 0) * (exchangeRate || 1) : (Number(paidAmount) || 0);
+  const balanceDue = totalAmount - paidAmountKes;
 
   const handleSubmit = async () => {
     const stockIssues = items.filter(item => item.product_id && item.stock_quantity !== undefined && item.stock_quantity !== null && Number(item.quantity) > Number(item.stock_quantity ?? 0));
@@ -502,7 +507,9 @@ export function EditInvoiceModal({ open, onOpenChange, onSuccess, invoice }: Edi
         subtotal: subtotal,
         tax_amount: taxAmount,
         total_amount: totalAmount,
+        paid_amount: paidAmountKes,
         balance_due: balanceDue,
+        status: balanceDue <= 0 ? 'paid' : paidAmountKes > 0 ? 'partial' : (invoice as any)?.status || 'draft',
         terms_and_conditions: termsAndConditions,
         notes: notes,
         currency_code: currencyCode,
@@ -902,9 +909,16 @@ export function EditInvoiceModal({ open, onOpenChange, onSuccess, invoice }: Edi
                       <span className="font-bold">Total:</span>
                       <span className="font-bold text-primary">{formatInvoiceCurrency(totalAmount)}</span>
                     </div>
-                    <div className="flex justify-between text-sm text-muted-foreground">
-                      <span>Paid:</span>
-                      <span>{formatInvoiceCurrency(invoice?.paid_amount || 0)}</span>
+                    <div className="flex justify-between items-center text-sm text-muted-foreground gap-3">
+                      <span>Amount Tendered / Paid ({currencyCode}):</span>
+                      <Input
+                        type="number"
+                        min="0"
+                        step="0.01"
+                        value={paidAmount}
+                        onChange={(e) => setPaidAmount(parseFloat(e.target.value) || 0)}
+                        className="w-40 h-8 text-right"
+                      />
                     </div>
                     <div className="flex justify-between text-lg border-t pt-2">
                       <span className="font-bold">Balance Due:</span>

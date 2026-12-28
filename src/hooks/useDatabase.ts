@@ -1358,7 +1358,7 @@ export const useUpdatePayment = () => {
   const queryClient = useQueryClient();
 
   return useMutation({
-    mutationFn: async ({ id, oldAmount, ...updates }: Partial<Payment> & { id: string; oldAmount?: number }) => {
+    mutationFn: async ({ id, oldAmount, currency_code, exchange_rate, ...updates }: Partial<Payment> & { id: string; oldAmount?: number; currency_code?: string; exchange_rate?: number }) => {
       // Fetch allocations so we can adjust invoice balances if amount changed
       const { data: allocations } = await supabase
         .from('payment_allocations')
@@ -1378,7 +1378,11 @@ export const useUpdatePayment = () => {
       const newAmount = typeof updates.amount === 'number' ? updates.amount : undefined;
       const prevAmount = typeof oldAmount === 'number' ? oldAmount : undefined;
       if (newAmount !== undefined && prevAmount !== undefined && newAmount !== prevAmount && allocations && allocations.length > 0) {
-        const delta = newAmount - prevAmount;
+        const rawDelta = newAmount - prevAmount;
+        // Allocation/invoice balances are stored in KES. Convert USD delta to KES.
+        const isUsd = (currency_code === 'USD');
+        const rate = Number(exchange_rate) || 1;
+        const delta = isUsd ? rawDelta * rate : rawDelta;
         // Adjust first allocation by full delta (common case: 1 allocation). For multiple, scale proportionally.
         const totalAllocated = allocations.reduce((s, a) => s + Number(a.amount_allocated || 0), 0) || 1;
         for (const alloc of allocations) {

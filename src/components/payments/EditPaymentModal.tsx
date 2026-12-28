@@ -70,6 +70,8 @@ export function EditPaymentModal({ open, onOpenChange, payment, onSuccess }: Pro
       await updatePayment.mutateAsync({
         id: payment.id,
         oldAmount: Number(payment.amount) || 0,
+        currency_code: payment.currency_code,
+        exchange_rate: payment.exchange_rate,
         payment_date: form.payment_date,
         amount: form.amount,
         payment_method: form.payment_method as any,
@@ -102,7 +104,7 @@ export function EditPaymentModal({ open, onOpenChange, payment, onSuccess }: Pro
               <Input type="date" value={form.payment_date} onChange={(e) => setForm(f => ({ ...f, payment_date: e.target.value }))} />
             </div>
             <div className="space-y-2">
-              <Label>Amount ({currency})</Label>
+              <Label>Amount Tendered ({currency})</Label>
               <Input type="number" step="0.01" value={form.amount} onChange={(e) => setForm(f => ({ ...f, amount: parseFloat(e.target.value) || 0 }))} />
             </div>
           </div>

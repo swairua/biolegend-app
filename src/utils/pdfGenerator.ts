@@ -2153,6 +2153,8 @@ export const generatePaymentReceiptPDF = async (payment: any, company?: CompanyD
     subtotal: items.reduce((sum: number, it: any) => sum + Number(it.line_total || 0), 0),
     tax_amount: 0,
     total_amount: totalAmount,
+    paid_amount: totalAmount,
+    balance_due: 0,
     notes: `Payment received via ${payment.payment_method?.replace('_', ' ') || payment.method?.replace('_', ' ') || 'Unknown method'}\n\nReference: ${payment.reference_number || 'N/A'}\nInvoice: ${payment.payment_allocations?.[0]?.invoice_number || 'N/A'}`,
     terms_and_conditions: 'Thank you for your payment. This receipt confirms that payment has been received and processed.',
   };
