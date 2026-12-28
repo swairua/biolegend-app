@@ -1,12 +1,6 @@
-import { formatCurrency as formatCurrencyUtil } from './formatCurrency';
+﻿import { formatCurrency as formatCurrencyUtil } from './formatCurrency';
 
 export interface ExpenseExcelData {
-  company_name: string;
-  company_address: string;
-  company_city: string;
-  company_country: string;
-  company_phone: string;
-  company_email: string;
   expenses: Array<{
     expense_number: string;
     expense_date: string;
@@ -18,77 +12,69 @@ export interface ExpenseExcelData {
     total_amount: number;
     payment_method?: string;
     payment_reference?: string;
-    notes?: string;
+    status?: string;
   }>;
   total_expenses: number;
-  generated_at: string;
 }
 
-const DEFAULT_COMPANY = {
-  name: 'Biolegend Scientific Ltd',
-  address: 'P.O. Box 85988-00200, Nairobi\nAlpha Center, Eastern Bypass, Membley',
-  city: 'Nairobi',
-  country: 'Kenya',
-  phone: '0741207690/0780165490',
-  email: 'biolegend@biolegendscientific.co.ke',
-};
+const escapeHtml = (v: unknown) => String(v ?? '')
+  .replace(/&/g, '&amp;')
+  .replace(/</g, '&lt;')
+  .replace(/>/g, '&gt;')
+  .replace(/"/g, '&quot;');
 
-export const generateExpenseExcel = (data: ExpenseExcelData): string => {
-  const company = { ...DEFAULT_COMPANY, ...data };
+export const generateExpenseExcel = (data: ExpenseExcelData, filename: string) => {
+  const rows = data.expenses.map((exp, index) => `
+    <tr>
+      <td>${index + 1}</td>
+      <td>${escapeHtml(exp.expense_date ? new Date(exp.expense_date).toLocaleDateString('en-GB') : '')}</td>
+      <td>${escapeHtml(exp.expense_number || '')}</td>
+      <td>${escapeHtml(exp.category || '')}</td>
+      <td>${escapeHtml(exp.payee || '')}</td>
+      <td>${escapeHtml(exp.description || '')}</td>
+      <td style="text-align:right;">${escapeHtml(formatCurrencyUtil(Number(exp.total_amount || 0), 'KES'))}</td>
+      <td>${escapeHtml(exp.payment_method || '')}</td>
+      <td>${escapeHtml(exp.payment_reference || '')}</td>
+      <td>${escapeHtml(exp.status || '')}</td>
+    </tr>`).join('');
 
-  // Build the worksheet data
-  const headers = [
-    'Expense #',
-    'Date',
-    'Category',
-    'Payee',
-    'Description',
-    'Amount (KES)',
-  ];
+  const html = `
+  <html xmlns:o="urn:schemas-microsoft-com:office:office" xmlns:x="urn:schemas-microsoft-com:office:excel" xmlns="http://www.w3.org/TR/REC-html40">
+  <head><meta charset="UTF-8"></head>
+  <body>
+    <table>
+      <tr><th colspan="10" style="font-size:14px;font-weight:bold;text-align:left;">Expenses Report</th></tr>
+      <tr><td colspan="10">Generated: ${new Date().toLocaleDateString('en-GB')}</td></tr>
+      <tr><td colspan="10"></td></tr>
+      <tr style="font-weight:bold;background:#4B21B6;color:#FFFFFF;">
+        <th>#</th>
+        <th>Date</th>
+        <th>Expense No.</th>
+        <th>Category</th>
+        <th>Payee</th>
+        <th>Description</th>
+        <th>Amount</th>
+        <th>Payment Method</th>
+        <th>Reference</th>
+        <th>Status</th>
+      </tr>
+      ${rows}
+      <tr style="font-weight:bold;">
+        <td></td><td></td><td></td><td></td><td></td>
+        <td>Total</td>
+        <td style="text-align:right;">${escapeHtml(formatCurrencyUtil(Number(data.total_expenses || 0), 'KES'))}</td>
+        <td></td><td></td><td></td>
+      </tr>
+    </table>
+  </body></html>`;
 
-  const rows = data.expenses.map((exp, index) => [
-    index + 1,
-    new Date(exp.expense_date).toLocaleDateString('en-GB'),
-    exp.category || '',
-    exp.payee || '',
-    exp.description.length > 50 ? exp.description.substring(0, 50) + '...' : exp.description,
-    `KES ${formatCurrencyUtil(exp.total_amount)}`,
-  ]);
-
-  // Total row
-  const totalRow = [
-    '',
-    '',
-    '',
-    '',
-    'Total',
-    `KES ${formatCurrencyUtil(data.total_expenses)}`,
-  ];
-
-  const allRows = [...rows, totalRow];
-
-  // Create CSV content (Excel can import CSV)
-  const csvRows = allRows.map(row => 
-    row.map(cell => {
-      const cellStr = String(cell);
-      if (cellStr.includes(',') || cellStr.includes('\n') || cellStr.includes('"')) {
-        return `"${cellStr.replace(/"/g, '""')}"`;
-      }
-      return cellStr;
-    }).join(',')
-  );
-
-  const csvContent = [
-    `Company: ${company.company_name || DEFAULT_COMPANY.name}`,
-    `Address: ${company.company_address || DEFAULT_COMPANY.address}`,
-    `Generated: ${new Date().toLocaleDateString('en-GB')}`,
-    '',
-    headers.join(','),
-    ...csvRows
-  ].join('\n');
-
-  // Return as a data URL for download
-  const blob = new Blob([csvContent], { type: 'text/csv;charset=utf-8;' });
+  const blob = new Blob(['\uFEFF', html], { type: 'application/vnd.ms-excel;charset=utf-8;' });
+  const link = document.createElement('a');
   const url = URL.createObjectURL(blob);
-  return url;
+  link.href = url;
+  link.download = filename.replace(/\.csv$/i, '.xls');
+  document.body.appendChild(link);
+  link.click();
+  document.body.removeChild(link);
+  URL.revokeObjectURL(url);
 };

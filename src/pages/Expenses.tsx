@@ -1,9 +1,9 @@
 import { useMemo, useState } from 'react';
-import { Plus, Receipt, Ban, FileText, FileSpreadsheet } from 'lucide-react';
+import { Plus, Receipt, Ban, FileText, FileSpreadsheet, Edit } from 'lucide-react';
 import { toast } from 'sonner';
 import { useAuth } from '@/contexts/AuthContext';
 import { useCurrentCompany } from '@/contexts/CompanyContext';
-import { useAccountingPeriods, useCreateExpense, useCreateExpenseCategory, useExpenseCategories, useExpenses, useVoidExpense } from '@/hooks/useExpenses';
+import { useAccountingPeriods, useCreateExpense, useCreateExpenseCategory, useExpenseCategories, useExpenses, useUpdateExpense, useVoidExpense } from '@/hooks/useExpenses';
 import type { ExpenseCategory } from '@/hooks/useExpenses';
 import { usePermissions } from '@/hooks/usePermissions';
 import { Button } from '@/components/ui/button';
@@ -35,9 +35,11 @@ export default function Expenses() {
   const [periodFilter, setPeriodFilter] = useState('all');
   const { data: expenses = [], isLoading, error } = useExpenses(companyId, periodFilter);
   const createExpense = useCreateExpense();
+  const updateExpense = useUpdateExpense();
   const createCategory = useCreateExpenseCategory();
   const voidExpense = useVoidExpense();
   const [open, setOpen] = useState(false);
+  const [editingId, setEditingId] = useState<string | null>(null);
 
   const allCategories = useMemo(() => {
     const byId = new Map<string, ExpenseCategory>();
@@ -71,6 +73,7 @@ export default function Expenses() {
     });
     setAddingCategory(false);
     setNewCategoryName('');
+    setEditingId(null);
   };
 
   const handleCreateCategory = async () => {
@@ -95,30 +98,50 @@ export default function Expenses() {
       return toast.error('Fill period, category, date, description and amount');
     }
     try {
-      await createExpense.mutateAsync({
-        company_id: companyId,
-        category_id: form.category_id,
-        period_id: form.period_id,
-        expense_date: form.expense_date,
-        payee: form.payee || undefined,
-        description: form.description,
-        amount,
-        tax_amount: tax,
-        total_amount: total,
-        base_amount: total,
-        currency_code: currentCompany?.currency || 'KES',
-        exchange_rate: 1,
-        payment_method: form.payment_method,
-        payment_reference: form.payment_reference || undefined,
-        status: 'posted',
-        notes: form.notes || undefined,
-        created_by: profile.id,
-      });
-      toast.success('Expense recorded');
+      if (editingId) {
+        await updateExpense.mutateAsync({
+          id: editingId,
+          company_id: companyId,
+          category_id: form.category_id,
+          period_id: form.period_id,
+          expense_date: form.expense_date,
+          payee: form.payee || undefined,
+          description: form.description,
+          amount,
+          tax_amount: tax,
+          total_amount: total,
+          base_amount: total,
+          payment_method: form.payment_method,
+          payment_reference: form.payment_reference || undefined,
+          notes: form.notes || undefined,
+        } as any);
+        toast.success('Expense updated');
+      } else {
+        await createExpense.mutateAsync({
+          company_id: companyId,
+          category_id: form.category_id,
+          period_id: form.period_id,
+          expense_date: form.expense_date,
+          payee: form.payee || undefined,
+          description: form.description,
+          amount,
+          tax_amount: tax,
+          total_amount: total,
+          base_amount: total,
+          currency_code: currentCompany?.currency || 'KES',
+          exchange_rate: 1,
+          payment_method: form.payment_method,
+          payment_reference: form.payment_reference || undefined,
+          status: 'posted',
+          notes: form.notes || undefined,
+          created_by: profile.id,
+        });
+        toast.success('Expense recorded');
+      }
       setOpen(false);
       reset();
     } catch (e) {
-      toast.error(e instanceof Error ? e.message : 'Failed to record expense');
+      toast.error(e instanceof Error ? e.message : `Failed to ${editingId ? 'update' : 'record'} expense`);
     }
   };
 
@@ -131,6 +154,23 @@ export default function Expenses() {
     } catch (e) {
       toast.error(e instanceof Error ? e.message : 'Failed to void expense');
     }
+  };
+
+  const onEdit = (e: any) => {
+    setEditingId(e.id);
+    setForm({
+      period_id: e.period_id || '',
+      category_id: e.category_id || '',
+      expense_date: (e.expense_date || '').slice(0, 10),
+      payee: e.payee || '',
+      description: e.description || '',
+      amount: String(e.amount ?? ''),
+      tax_amount: String(e.tax_amount ?? 0),
+      payment_method: e.payment_method || 'Cash',
+      payment_reference: e.payment_reference || '',
+      notes: e.notes || '',
+    });
+    setOpen(true);
   };
 
   const totals = useMemo(() => {
@@ -156,29 +196,29 @@ export default function Expenses() {
         category: e.expense_categories?.name || '-',
         payee: e.payee || '',
         description: e.description || '-',
-        amount: Number(e.total_amount || 0),
+        amount: Number(e.amount || 0),
         tax_amount: Number(e.tax_amount || 0),
         total_amount: Number(e.total_amount || 0),
         payment_method: e.payment_method || '-',
         payment_reference: e.payment_reference || '',
-        notes: e.notes || '',
+        status: e.status || '',
       }));
 
-      const pdfData: any = {
-        company_name: currentCompany.name || '',
-        company_address: currentCompany.address || '',
-        company_city: currentCompany.city || '',
-        company_country: currentCompany.country || '',
-        company_phone: currentCompany.phone || '',
-        company_email: currentCompany.email || '',
+      const doc = generateExpensePdf({
+        company: {
+          name: currentCompany.name || '',
+          address: currentCompany.address || '',
+          city: currentCompany.city || '',
+          country: currentCompany.country || '',
+          phone: currentCompany.phone || '',
+          email: currentCompany.email || '',
+          tax_number: (currentCompany as any).tax_number || '',
+        },
         expenses: expenseData,
         total_expenses: totals.total,
-        generated_at: new Date().toISOString(),
-      };
-
-      const doc = generateExpensePdf(pdfData);
-      const pdfBytes = doc.output('blob');
-      const url = URL.createObjectURL(pdfBytes);
+      });
+      const pdfBlob = doc.output('blob');
+      const url = URL.createObjectURL(pdfBlob);
       const a = document.createElement('a');
       a.href = url;
       a.download = `expenses_${new Date().toISOString().split('T')[0]}.pdf`;
@@ -202,34 +242,18 @@ export default function Expenses() {
         category: e.expense_categories?.name || '-',
         payee: e.payee || '',
         description: e.description || '-',
-        amount: Number(e.total_amount || 0),
+        amount: Number(e.amount || 0),
         tax_amount: Number(e.tax_amount || 0),
         total_amount: Number(e.total_amount || 0),
         payment_method: e.payment_method || '-',
         payment_reference: e.payment_reference || '',
-        notes: e.notes || '',
+        status: e.status || '',
       }));
 
-      const excelData: any = {
-        company_name: currentCompany.name || '',
-        company_address: currentCompany.address || '',
-        company_city: currentCompany.city || '',
-        company_country: currentCompany.country || '',
-        company_phone: currentCompany.phone || '',
-        company_email: currentCompany.email || '',
+      generateExpenseExcel({
         expenses: expenseData,
         total_expenses: totals.total,
-        generated_at: new Date().toISOString(),
-      };
-
-      const url = generateExpenseExcel(excelData);
-      const link = document.createElement('a');
-      link.href = url;
-      link.download = `expenses_${new Date().toISOString().split('T')[0]}.csv`;
-      document.body.appendChild(link);
-      link.click();
-      document.body.removeChild(link);
-      URL.revokeObjectURL(url);
+      }, `expenses_${new Date().toISOString().split('T')[0]}.xls`);
       toast.success('Excel downloaded successfully');
     } catch (e) {
       toast.error(e instanceof Error ? e.message : 'Failed to generate Excel');
@@ -267,12 +291,12 @@ export default function Expenses() {
                 </Button>
               </>
             )}
-            <Dialog open={open} onOpenChange={(v) => { setOpen(v); if (v) reset(); }}>
+            <Dialog open={open} onOpenChange={(v) => { setOpen(v); if (!v) reset(); }}>
               <DialogTrigger asChild>
-                <Button><Plus className="h-4 w-4 mr-2" />Record expense</Button>
+                <Button onClick={() => { reset(); setOpen(true); }}><Plus className="h-4 w-4 mr-2" />Record expense</Button>
               </DialogTrigger>
             <DialogContent className="w-[95vw] max-w-2xl max-h-[90vh] overflow-y-auto">
-              <DialogHeader><DialogTitle>Record expense</DialogTitle></DialogHeader>
+              <DialogHeader><DialogTitle>{editingId ? 'Edit expense' : 'Record expense'}</DialogTitle></DialogHeader>
               <div className="grid gap-4 md:grid-cols-2">
                 <div className="space-y-2">
                   <Label>Accounting period *</Label>
@@ -314,12 +338,62 @@ export default function Expenses() {
                     <div className="rounded-md border bg-muted/30 p-3 space-y-2">
                       <Label htmlFor="new-expense-category">New category name</Label>
                       <div className="flex gap-2">
-                        <Input id="new-expense-category" placeholder="Category name" />
-                        <Button variant="outline" size="sm" onClick={handleCreateCategory}>Create</Button>
-                        <Button variant="ghost" size="sm" onClick={() => { setAddingCategory(false); setNewCategoryName(''); }}>Cancel</Button>
+                        <Input id="new-expense-category" value={newCategoryName} onChange={(e) => setNewCategoryName(e.target.value)} placeholder="Category name" />
+                        <Button type="button" variant="outline" size="sm" onClick={handleCreateCategory}>Create</Button>
+                        <Button type="button" variant="ghost" size="sm" onClick={() => { setAddingCategory(false); setNewCategoryName(''); }}>Cancel</Button>
                       </div>
                     </div>
                   )}
+                </div>
+                <div className="space-y-2">
+                  <Label>Date *</Label>
+                  <Input type="date" value={form.expense_date} onChange={(e) => setForm(f => ({ ...f, expense_date: e.target.value }))} />
+                </div>
+                <div className="space-y-2">
+                  <Label>Payee</Label>
+                  <Input value={form.payee} onChange={(e) => setForm(f => ({ ...f, payee: e.target.value }))} placeholder="Payee / vendor" />
+                </div>
+                <div className="space-y-2 md:col-span-2">
+                  <Label>Description *</Label>
+                  <Input value={form.description} onChange={(e) => setForm(f => ({ ...f, description: e.target.value }))} placeholder="Expense description" />
+                </div>
+                <div className="space-y-2">
+                  <Label>Amount (KES) *</Label>
+                  <Input type="number" min="0" step="0.01" value={form.amount} onChange={(e) => setForm(f => ({ ...f, amount: e.target.value }))} />
+                </div>
+                <div className="space-y-2">
+                  <Label>Tax Amount</Label>
+                  <Input type="number" min="0" step="0.01" value={form.tax_amount} onChange={(e) => setForm(f => ({ ...f, tax_amount: e.target.value }))} />
+                </div>
+                <div className="space-y-2">
+                  <Label>Payment Method</Label>
+                  <Select value={form.payment_method} onValueChange={(v) => setForm(f => ({ ...f, payment_method: v }))}>
+                    <SelectTrigger><SelectValue /></SelectTrigger>
+                    <SelectContent>
+                      <SelectItem value="Cash">Cash</SelectItem>
+                      <SelectItem value="M-Pesa">M-Pesa</SelectItem>
+                      <SelectItem value="Bank Transfer">Bank Transfer</SelectItem>
+                      <SelectItem value="Cheque">Cheque</SelectItem>
+                      <SelectItem value="Card">Card</SelectItem>
+                    </SelectContent>
+                  </Select>
+                </div>
+                <div className="space-y-2">
+                  <Label>Payment Reference</Label>
+                  <Input value={form.payment_reference} onChange={(e) => setForm(f => ({ ...f, payment_reference: e.target.value }))} placeholder="Reference" />
+                </div>
+                <div className="space-y-2 md:col-span-2">
+                  <Label>Notes</Label>
+                  <Textarea value={form.notes} onChange={(e) => setForm(f => ({ ...f, notes: e.target.value }))} rows={2} />
+                </div>
+                <div className="md:col-span-2 flex items-center justify-between gap-3 pt-2 border-t">
+                  <div className="text-sm text-muted-foreground">Total: <span className="font-semibold text-foreground">{fmt(total)}</span></div>
+                  <div className="flex gap-2">
+                    <Button type="button" variant="outline" onClick={() => { setOpen(false); reset(); }}>Cancel</Button>
+                    <Button type="button" onClick={onSubmit} disabled={createExpense.isPending || updateExpense.isPending}>
+                      {(createExpense.isPending || updateExpense.isPending) ? 'Saving...' : (editingId ? 'Update expense' : 'Record expense')}
+                    </Button>
+                  </div>
                 </div>
               </div>
             </DialogContent>
@@ -364,10 +438,17 @@ export default function Expenses() {
                           <Badge variant={e.status === 'posted' ? 'default' : e.status === 'void' ? 'destructive' : 'secondary'}>{e.status}</Badge>
                         </TableCell>
                         <TableCell className="text-right">
-                          {canManageExpenses && e.status === 'posted' && (
-                            <Button variant="ghost" size="sm" onClick={() => onVoid(e.id)} disabled={voidExpense.isPending} title="Void expense">
-                              <Ban className="h-4 w-4" />
-                            </Button>
+                          {canManageExpenses && e.status !== 'void' && (
+                            <div className="flex items-center justify-end gap-1">
+                              <Button variant="ghost" size="sm" onClick={() => onEdit(e)} title="Edit expense">
+                                <Edit className="h-4 w-4" />
+                              </Button>
+                              {e.status === 'posted' && (
+                                <Button variant="ghost" size="sm" onClick={() => onVoid(e.id)} disabled={voidExpense.isPending} title="Void expense">
+                                  <Ban className="h-4 w-4" />
+                                </Button>
+                              )}
+                            </div>
                           )}
                         </TableCell>
                       </TableRow>
