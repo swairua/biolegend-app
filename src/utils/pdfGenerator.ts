@@ -2109,7 +2109,8 @@ export const generatePaymentReceiptPDF = async (payment: any, company?: CompanyD
   const allocations = payment.payment_allocations || [];
   const items = allocations.length > 0
     ? allocations.map((alloc: any, idx: number) => ({
-        description: `Payment to Invoice ${alloc.invoice_number || alloc.invoice_id || 'N/A'}`,
+        product_name: `Payment to Invoice ${alloc.invoice_number || alloc.invoice_id || 'N/A'}`,
+        description: payment.reference_number ? `Ref: ${payment.reference_number}` : '',
         quantity: 1,
         unit_price: allocationToPaymentCurrency(alloc.allocated_amount || alloc.amount_allocated || alloc.amount || 0),
         tax_percentage: 0,
@@ -2118,7 +2119,8 @@ export const generatePaymentReceiptPDF = async (payment: any, company?: CompanyD
         line_total: allocationToPaymentCurrency(alloc.allocated_amount || alloc.amount_allocated || alloc.amount || 0),
       }))
     : [{
-        description: `Payment received${payment.reference_number ? ` (Ref: ${payment.reference_number})` : ''}`,
+        product_name: `Payment received${payment.reference_number ? ` (Ref: ${payment.reference_number})` : ''}`,
+        description: payment.notes || '',
         quantity: 1,
         unit_price: toPaymentCurrency(typeof payment.amount === 'string'
           ? parseFloat(payment.amount.replace('$', '').replace(',', ''))
