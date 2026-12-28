@@ -94,6 +94,11 @@ export const ViewPaymentModal = ({
     // Payment amount is stored in the payment's own currency.
     return formatCurrencyUtil(Number(amount) || 0, code);
   };
+  const formatStored = (amount: number) => {
+    // Allocation/invoice totals are stored in KES; normalize for display when payment is USD.
+    const normalized = normalizeInvoiceAmount(Number(amount) || 0, code, payment.exchange_rate, code, rate);
+    return formatCurrencyUtil(normalized, code);
+  };
 
   const handleDownload = () => {
     onDownloadReceipt?.(payment);
@@ -103,11 +108,15 @@ export const ViewPaymentModal = ({
     onSendReceipt?.(payment);
   };
 
-  const totalAllocated = payment.payment_allocations?.reduce((sum, allocation) => 
+  const totalAllocated = payment.payment_allocations?.reduce((sum, allocation) =>
     sum + allocation.allocated_amount, 0
   ) || 0;
 
-  const unallocatedAmount = payment.amount - totalAllocated;
+  // Allocations are stored in KES; payment.amount is in the payment currency.
+  const totalAllocatedInPaymentCurrency = code === 'USD'
+    ? totalAllocated / Math.max(Number(payment.exchange_rate) || 1, 0.000001)
+    : totalAllocated;
+  const unallocatedAmount = (Number(payment.amount) || 0) - totalAllocatedInPaymentCurrency;
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
@@ -223,12 +232,12 @@ export const ViewPaymentModal = ({
                     {payment.payment_allocations.map((allocation) => (
                       <TableRow key={allocation.id}>
                         <TableCell className="font-medium">{allocation.invoice_number}</TableCell>
-                        <TableCell>{formatMoney(allocation.invoice_total)}</TableCell>
+                        <TableCell>{formatStored(allocation.invoice_total)}</TableCell>
                         <TableCell className="font-medium text-success">
-                          {formatMoney(allocation.allocated_amount)}
+                          {formatStored(allocation.allocated_amount)}
                         </TableCell>
                         <TableCell>
-                          {formatMoney(allocation.invoice_total - allocation.allocated_amount)}
+                          {formatStored((Number(allocation.invoice_total) || 0) - (Number(allocation.allocated_amount) || 0))}
                         </TableCell>
                       </TableRow>
                     ))}
@@ -245,12 +254,12 @@ export const ViewPaymentModal = ({
                   </div>
                   <div className="flex justify-between">
                     <span className="text-sm">Allocated:</span>
-                    <span className="text-sm">{formatMoney(totalAllocated)}</span>
+                    <span className="text-sm">{formatStored(totalAllocated)}</span>
                   </div>
-                  {unallocatedAmount > 0 && (
+                  {unallocatedAmount > 0.0001 && (
                     <div className="flex justify-between text-warning">
                       <span className="text-sm">Unallocated:</span>
-                      <span className="text-sm font-medium">{formatMoney(unallocatedAmount)}</span>
+                      <span className="text-sm font-medium">{formatCurrencyUtil(unallocatedAmount, code)}</span>
                     </div>
                   )}
                   <Separator />
@@ -291,12 +300,12 @@ export const ViewPaymentModal = ({
                   <p className="text-xs text-muted-foreground">Total Payment</p>
                 </div>
                 <div className="text-center">
-                  <p className="text-2xl font-bold text-primary">{formatMoney(totalAllocated)}</p>
+                  <p className="text-2xl font-bold text-primary">{formatStored(totalAllocated)}</p>
                   <p className="text-xs text-muted-foreground">Allocated</p>
                 </div>
-                {unallocatedAmount > 0 && (
+                {unallocatedAmount > 0.0001 && (
                   <div className="text-center">
-                    <p className="text-2xl font-bold text-warning">{formatMoney(unallocatedAmount)}</p>
+                    <p className="text-2xl font-bold text-warning">{formatCurrencyUtil(unallocatedAmount, code)}</p>
                     <p className="text-xs text-muted-foreground">Unallocated</p>
                   </div>
                 )}

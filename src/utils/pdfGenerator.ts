@@ -2103,33 +2103,36 @@ export const generatePaymentReceiptPDF = async (payment: any, company?: CompanyD
     ? payment.currency_code
     : (Number(payment.exchange_rate) && Number(payment.exchange_rate) !== 1 ? 'USD' : 'KES');
   const receiptRate = Number.isFinite(payment.exchange_rate) ? payment.exchange_rate : currentRate;
-  const normalizeReceiptAmount = (amount: number) => normalizeInvoiceAmount(Number(amount) || 0, receiptCurrencyCode, receiptRate, receiptCurrencyCode, currentRate);
+  // Payment amount is stored in the payment's own currency (e.g. $704 USD).
+  const toPaymentCurrency = (amount: number) => Number(amount) || 0;
+  // Allocations/invoice balances are stored in KES; normalize to payment currency for display.
+  const allocationToPaymentCurrency = (amount: number) => normalizeInvoiceAmount(Number(amount) || 0, receiptCurrencyCode, receiptRate, receiptCurrencyCode, currentRate);
   const allocations = payment.payment_allocations || [];
   const items = allocations.length > 0
     ? allocations.map((alloc: any, idx: number) => ({
         description: `Payment to Invoice ${alloc.invoice_number || alloc.invoice_id || 'N/A'}`,
         quantity: 1,
-        unit_price: normalizeReceiptAmount(alloc.allocated_amount || alloc.amount_allocated || alloc.amount || 0),
+        unit_price: allocationToPaymentCurrency(alloc.allocated_amount || alloc.amount_allocated || alloc.amount || 0),
         tax_percentage: 0,
         tax_amount: 0,
         tax_inclusive: false,
-        line_total: normalizeReceiptAmount(alloc.allocated_amount || alloc.amount_allocated || alloc.amount || 0),
+        line_total: allocationToPaymentCurrency(alloc.allocated_amount || alloc.amount_allocated || alloc.amount || 0),
       }))
     : [{
         description: `Payment received${payment.reference_number ? ` (Ref: ${payment.reference_number})` : ''}`,
         quantity: 1,
-        unit_price: normalizeReceiptAmount(typeof payment.amount === 'string'
+        unit_price: toPaymentCurrency(typeof payment.amount === 'string'
           ? parseFloat(payment.amount.replace('$', '').replace(',', ''))
           : Number(payment.amount || 0)),
         tax_percentage: 0,
         tax_amount: 0,
         tax_inclusive: false,
-        line_total: normalizeReceiptAmount(typeof payment.amount === 'string'
+        line_total: toPaymentCurrency(typeof payment.amount === 'string'
           ? parseFloat(payment.amount.replace('$', '').replace(',', ''))
           : Number(payment.amount || 0)),
       }];
 
-  const totalAmount = normalizeReceiptAmount(typeof payment.amount === 'string'
+  const totalAmount = toPaymentCurrency(typeof payment.amount === 'string'
     ? parseFloat(payment.amount.replace('$', '').replace(',', ''))
     : Number(payment.amount || 0));
 
