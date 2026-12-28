@@ -38,6 +38,8 @@ interface Payment {
   payment_method: string;
   reference_number?: string;
   notes?: string;
+  currency_code?: string;
+  exchange_rate?: number;
   customers?: {
     name: string;
     email?: string;
@@ -47,7 +49,8 @@ interface Payment {
 }
 
 import { useCurrency } from '@/contexts/CurrencyContext';
-import { convertAmount } from '@/utils/currency';
+import { normalizeInvoiceAmount } from '@/utils/currency';
+import { formatCurrency as formatCurrencyUtil } from '@/utils/formatCurrency';
 
 interface ViewPaymentModalProps {
   open: boolean;
@@ -83,10 +86,14 @@ export const ViewPaymentModal = ({
     return new Date(dateString).toLocaleDateString();
   };
 
-  const { currency, rate, format } = useCurrency();
+  const { rate } = useCurrency();
 
   if (!payment) return null;
-  const formatCurrency = (amount: number) => format(convertAmount(Number(amount) || 0, 'KES', currency, rate));
+  const code = (payment.currency_code === 'USD' || payment.currency_code === 'KES') ? payment.currency_code : 'KES';
+  const formatMoney = (amount: number) => {
+    // Payment amount is stored in the payment's own currency.
+    return formatCurrencyUtil(Number(amount) || 0, code);
+  };
 
   const handleDownload = () => {
     onDownloadReceipt?.(payment);
@@ -147,10 +154,10 @@ export const ViewPaymentModal = ({
                   </p>
                 </div>
                 <div>
-                  <p className="text-sm font-medium text-muted-foreground">Amount (KES)</p>
+                  <p className="text-sm font-medium text-muted-foreground">Amount ({code})</p>
                   <p className="text-sm flex items-center gap-1 font-medium">
                     <DollarSign className="h-3 w-3" />
-                    {formatCurrency(payment.amount)}
+                    {formatMoney(payment.amount)}
                   </p>
                 </div>
                 <div>
@@ -216,12 +223,12 @@ export const ViewPaymentModal = ({
                     {payment.payment_allocations.map((allocation) => (
                       <TableRow key={allocation.id}>
                         <TableCell className="font-medium">{allocation.invoice_number}</TableCell>
-                        <TableCell>{formatCurrency(allocation.invoice_total)}</TableCell>
+                        <TableCell>{formatMoney(allocation.invoice_total)}</TableCell>
                         <TableCell className="font-medium text-success">
-                          {formatCurrency(allocation.allocated_amount)}
+                          {formatMoney(allocation.allocated_amount)}
                         </TableCell>
                         <TableCell>
-                          {formatCurrency(allocation.invoice_total - allocation.allocated_amount)}
+                          {formatMoney(allocation.invoice_total - allocation.allocated_amount)}
                         </TableCell>
                       </TableRow>
                     ))}
@@ -234,16 +241,16 @@ export const ViewPaymentModal = ({
                 <div className="space-y-2 max-w-sm ml-auto">
                   <div className="flex justify-between">
                     <span className="text-sm">Payment Amount:</span>
-                    <span className="text-sm font-medium">{formatCurrency(payment.amount)}</span>
+                    <span className="text-sm font-medium">{formatMoney(payment.amount)}</span>
                   </div>
                   <div className="flex justify-between">
                     <span className="text-sm">Allocated:</span>
-                    <span className="text-sm">{formatCurrency(totalAllocated)}</span>
+                    <span className="text-sm">{formatMoney(totalAllocated)}</span>
                   </div>
                   {unallocatedAmount > 0 && (
                     <div className="flex justify-between text-warning">
                       <span className="text-sm">Unallocated:</span>
-                      <span className="text-sm font-medium">{formatCurrency(unallocatedAmount)}</span>
+                      <span className="text-sm font-medium">{formatMoney(unallocatedAmount)}</span>
                     </div>
                   )}
                   <Separator />
@@ -280,16 +287,16 @@ export const ViewPaymentModal = ({
             <CardContent>
               <div className="grid grid-cols-2 md:grid-cols-3 gap-4">
                 <div className="text-center">
-                  <p className="text-2xl font-bold text-success">{formatCurrency(payment.amount)}</p>
+                  <p className="text-2xl font-bold text-success">{formatMoney(payment.amount)}</p>
                   <p className="text-xs text-muted-foreground">Total Payment</p>
                 </div>
                 <div className="text-center">
-                  <p className="text-2xl font-bold text-primary">{formatCurrency(totalAllocated)}</p>
+                  <p className="text-2xl font-bold text-primary">{formatMoney(totalAllocated)}</p>
                   <p className="text-xs text-muted-foreground">Allocated</p>
                 </div>
                 {unallocatedAmount > 0 && (
                   <div className="text-center">
-                    <p className="text-2xl font-bold text-warning">{formatCurrency(unallocatedAmount)}</p>
+                    <p className="text-2xl font-bold text-warning">{formatMoney(unallocatedAmount)}</p>
                     <p className="text-xs text-muted-foreground">Unallocated</p>
                   </div>
                 )}

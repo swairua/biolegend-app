@@ -19,7 +19,8 @@ import {
   FileSpreadsheet,
   ShoppingCart,
   RotateCcw,
-  Shield
+  Shield,
+  LogOut
 } from 'lucide-react';
 import { useAuth } from '@/contexts/AuthContext';
 import { usePermissions } from '@/hooks/usePermissions';
@@ -123,7 +124,7 @@ const sidebarItems: SidebarItem[] = [
 
 export function AppSidebar() {
   const location = useLocation();
-  const { isAdmin } = useAuth();
+  const { isAdmin, signOut } = useAuth();
   const { can } = usePermissions();
   const [expandedItems, setExpandedItems] = useState<string[]>(['Settings']);
 
@@ -247,6 +248,13 @@ export function AppSidebar() {
               <div className="text-xs text-sidebar-foreground/60">Scientific Equipment & Supplies</div>
             </div>
           </div>
+          <button
+            onClick={signOut}
+            className="w-full flex items-center space-x-3 px-3 py-2 text-sm font-medium rounded-lg transition-smooth text-sidebar-foreground hover:bg-sidebar-accent hover:text-sidebar-accent-foreground"
+          >
+            <LogOut className="h-4 w-4" />
+            <span>Sign Out</span>
+          </button>
         </div>
       </SidebarFooter>
     </Sidebar>

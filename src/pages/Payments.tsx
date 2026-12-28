@@ -3,6 +3,9 @@ import { toast } from 'sonner';
 import { parseErrorMessage } from '@/utils/errorHelpers';
 import { RecordPaymentModal } from '@/components/payments/RecordPaymentModal';
 import { ViewPaymentModal } from '@/components/payments/ViewPaymentModal';
+import { EditPaymentModal } from '@/components/payments/EditPaymentModal';
+import { useAuth } from '@/contexts/AuthContext';
+import { Edit } from 'lucide-react';
 import { PaymentAllocationStatus } from '@/components/payments/PaymentAllocationStatus';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
@@ -39,6 +42,7 @@ import { DeleteConfirmationModal } from '@/components/DeleteConfirmationModal';
 import { useInvoicesFixed as useInvoices } from '@/hooks/useInvoicesFixed';
 import { generatePaymentReceiptPDF } from '@/utils/pdfGenerator';
 import { useCurrency } from '@/contexts/CurrencyContext';
+import { normalizeInvoiceAmount } from '@/utils/currency';
 
 interface Payment {
   id: string;
@@ -85,13 +89,19 @@ function getMethodColor(method: string) {
 
 function useFormatCurrency() {
   const { format } = useCurrency();
-  return (amount: number, docCurrency?: string) => format(Number(amount) || 0, (docCurrency === 'USD' || docCurrency === 'KES') ? docCurrency : 'KES');
+  return (amount: number, docCurrency?: string, _exchangeRate?: number) => {
+    const code = (docCurrency === 'USD' || docCurrency === 'KES') ? docCurrency : 'KES';
+    // Payment amount is stored in the payment's own currency (e.g. $704 USD).
+    return format(Number(amount) || 0, code);
+  };
 }
 
 export default function Payments() {
+  const { isAdmin } = useAuth();
   const [searchTerm, setSearchTerm] = useState('');
   const [showRecordModal, setShowRecordModal] = useState(false);
   const [showViewModal, setShowViewModal] = useState(false);
+  const [showEditModal, setShowEditModal] = useState(false);
   const [currentPage, setCurrentPage] = useState(1);
   const PAGE_SIZE = 20;
   const formatCurrency = useFormatCurrency();
@@ -149,6 +159,11 @@ export default function Payments() {
     // Payment data is already in the correct format from the database
     setSelectedPayment(payment);
     setShowViewModal(true);
+  };
+
+  const handleEditPayment = (payment: Payment) => {
+    setSelectedPayment(payment);
+    setShowEditModal(true);
   };
 
   const handleDownloadReceipt = (payment: Payment) => {
@@ -508,7 +523,7 @@ export default function Payments() {
                       {payment.payment_allocations?.[0]?.invoice_number || 'N/A'}
                     </TableCell>
                     <TableCell>{new Date(payment.payment_date).toLocaleDateString()}</TableCell>
-                    <TableCell className="font-semibold text-success">{formatCurrency(payment.amount, payment.currency_code)}</TableCell>
+                    <TableCell className="font-semibold text-success">{formatCurrency(payment.amount, payment.currency_code, payment.exchange_rate)}</TableCell>
                     <TableCell>
                       <Badge variant="outline" className={getMethodColor(payment.payment_method)}>
                         {payment.payment_method.replace('_', ' ')}
@@ -529,6 +544,16 @@ export default function Payments() {
                         >
                           <Eye className="h-4 w-4" />
                         </Button>
+                        {isAdmin && (
+                          <Button
+                            variant="ghost"
+                            size="icon"
+                            onClick={() => handleEditPayment(payment)}
+                            title="Edit payment"
+                          >
+                            <Edit className="h-4 w-4" />
+                          </Button>
+                        )}
                         <Button
                           variant="ghost"
                           size="icon"
@@ -649,6 +674,16 @@ export default function Payments() {
         payment={selectedPayment}
         onDownloadReceipt={handleDownloadReceipt}
         onSendReceipt={(payment) => toast.info(`Sending receipt for payment ${payment.payment_number}`)}
+      />
+
+      <EditPaymentModal
+        open={showEditModal}
+        onOpenChange={setShowEditModal}
+        payment={selectedPayment}
+        onSuccess={() => {
+          refetch();
+          toast.success('Payment updated');
+        }}
       />
 
       {/* Delete Confirmation Modal */}

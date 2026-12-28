@@ -38,6 +38,8 @@ import { useCurrentCompany } from '@/contexts/CompanyContext';
 import { useAuth } from '@/contexts/AuthContext';
 import { useLoyaltyCustomer } from '@/hooks/useLoyalty';
 import { PaymentAllocationQuickFix } from './PaymentAllocationQuickFix';
+import { formatCurrency as formatCurrencyUtil } from '@/utils/formatCurrency';
+import { normalizeInvoiceAmount } from '@/utils/currency';
 
 interface RecordPaymentModalProps {
   open: boolean;
@@ -79,21 +81,48 @@ export function RecordPaymentModal({ open, onOpenChange, onSuccess, invoice }: R
   );
   const selectedInvoice = invoice || availableInvoices.find(inv => inv.id === paymentData.invoice_id);
   const { data: loyaltyCustomer } = useLoyaltyCustomer(selectedInvoice?.customer_id);
+  const invoiceCurrency = (selectedInvoice?.currency_code as 'KES' | 'USD') || 'KES';
+  const invoiceRate = Number(selectedInvoice?.exchange_rate) || 1;
   const availablePoints = Number(loyaltyCustomer?.available || 0);
   const kesPerPoint = Number(loyaltyCustomer?.value || 0) / Math.max(availablePoints, 1);
   const currentBalance = Number(selectedInvoice?.balance_due ?? (selectedInvoice?.total_amount || 0) - (selectedInvoice?.paid_amount || 0));
+  // Loyalty points are valued in KES; convert invoice balance/payment to KES for comparison when needed
+  const balanceInKes = invoiceCurrency === 'USD' ? currentBalance * invoiceRate : currentBalance;
+  const paymentInKes = invoiceCurrency === 'USD' ? (Number(paymentData.amount) || 0) * invoiceRate : (Number(paymentData.amount) || 0);
   const maxApplicablePoints = Math.max(
     0,
     Math.min(
       availablePoints,
-      Math.floor((Math.max(0, currentBalance - Math.max(0, Number(paymentData.amount) || 0)) + 0.000001) / Math.max(kesPerPoint, 0.000001))
+      Math.floor((Math.max(0, balanceInKes - Math.max(0, paymentInKes)) + 0.000001) / Math.max(kesPerPoint, 0.000001))
     )
   );
   const appliedPoints = Math.min(pointsToRedeem, maxApplicablePoints);
   const pointsValue = appliedPoints * kesPerPoint;
 
   const { currency, rate, format } = useCurrency();
-  const formatCurrency = (amount: number) => format(convertAmount(Number(amount) || 0, 'KES', currency, rate));
+  // Invoice amounts are stored in KES. Normalize to the invoice's own currency for display.
+  const formatStored = (amount: number) => {
+    const normalized = normalizeInvoiceAmount(Number(amount) || 0, invoiceCurrency, invoiceRate, invoiceCurrency, rate);
+    return formatCurrencyUtil(normalized, invoiceCurrency);
+  };
+  // For values already in the invoice currency (user-entered amounts)
+  const formatEntered = (amount: number) => formatCurrencyUtil(Number(amount) || 0, invoiceCurrency);
+  const formatKes = (amount: number) => formatCurrencyUtil(Number(amount) || 0, 'KES');
+  const toDisplayCurrency = (storedKesAmount: number) =>
+    normalizeInvoiceAmount(Number(storedKesAmount) || 0, invoiceCurrency, invoiceRate, invoiceCurrency, rate);
+
+  useEffect(() => {
+    if (open && invoice) {
+      const rawBalance = Number(invoice.balance_due ?? (invoice.total_amount || 0) - (invoice.paid_amount || 0));
+      const displayBalance = normalizeInvoiceAmount(rawBalance, (invoice.currency_code === 'USD' ? 'USD' : 'KES'), Number(invoice.exchange_rate) || 1, (invoice.currency_code === 'USD' ? 'USD' : 'KES'), rate);
+      setPaymentData(prev => ({
+        ...prev,
+        invoice_id: invoice.id,
+        amount: displayBalance,
+        customer_name: invoice.customers?.name || ''
+      }));
+    }
+  }, [open, invoice?.id, invoice?.balance_due, rate]);
 
   const handleInputChange = (field: string, value: any) => {
     setPaymentData(prev => ({
@@ -163,19 +192,21 @@ export function RecordPaymentModal({ open, onOpenChange, onSuccess, invoice }: R
         }
       };
 
+      // Amount is entered in the invoice's currency (USD/KES).
+      // Send the currency amount as entered; the hook converts to KES for invoice balance/allocation math.
       const paymentRecord = {
         company_id: selectedInvoice?.company_id || currentCompany.id,
         customer_id: selectedInvoice?.customer_id || null,
         invoice_id: paymentData.invoice_id, // Required for payment allocation
         payment_number: paymentNumber,
         payment_date: paymentData.payment_date,
-        amount: paymentData.amount,
+        amount: Number(paymentData.amount) || 0,
         payment_method: mapPaymentMethod(paymentData.payment_method),
         reference_number: paymentData.reference_number || paymentNumber,
         notes: paymentData.notes,
-        currency_code: currency,
-        exchange_rate: currency === 'USD' ? rate : 1,
-        fx_date: paymentData.payment_date
+        currency_code: invoiceCurrency,
+        exchange_rate: invoiceRate,
+        fx_date: selectedInvoice?.fx_date || paymentData.payment_date
       };
 
       const result = await createPaymentMutation.mutateAsync(appliedPoints > 0
@@ -186,16 +217,16 @@ export function RecordPaymentModal({ open, onOpenChange, onSuccess, invoice }: R
       if (result.fallback_used) {
         if (result.allocation_failed) {
           setAllocationFailed(true);
-          toast.success(`Payment of ${formatCurrency(paymentData.amount)} recorded successfully!`, {
+          toast.success(`Payment of ${formatEntered(paymentData.amount)} recorded successfully!`, {
             description: "However, payment allocation failed. See the fix options below."
           });
         } else {
-          toast.success(`Payment of ${formatCurrency(paymentData.amount)} recorded successfully!`, {
+          toast.success(`Payment of ${formatEntered(paymentData.amount)} recorded successfully!`, {
             description: "Payment allocation may require manual setup. Check the payments list."
           });
         }
       } else {
-        toast.success(`Payment of ${formatCurrency(paymentData.amount)} recorded successfully!`);
+        toast.success(`Payment of ${formatEntered(paymentData.amount)} recorded successfully!`);
         setAllocationFailed(false);
       }
       onSuccess();
@@ -217,14 +248,19 @@ export function RecordPaymentModal({ open, onOpenChange, onSuccess, invoice }: R
   };
 
   const resetForm = () => {
+    const inv = invoice || null;
+    const rawBalance = Number(inv?.balance_due ?? (inv?.total_amount || 0) - (inv?.paid_amount || 0));
+    const invCurrency = (inv?.currency_code === 'USD' ? 'USD' : 'KES') as 'USD' | 'KES';
+    const invRate = Number(inv?.exchange_rate) || 1;
+    const displayBalance = inv ? normalizeInvoiceAmount(rawBalance, invCurrency, invRate, invCurrency, rate) : 0;
     setPaymentData({
-      invoice_id: invoice?.id || '',
-      amount: invoice?.balance_due || 0,
+      invoice_id: inv?.id || '',
+      amount: displayBalance,
       payment_date: new Date().toISOString().split('T')[0],
       payment_method: 'bank_transfer',
       reference_number: '',
       notes: '',
-      customer_name: invoice?.customers?.name || ''
+      customer_name: inv?.customers?.name || ''
     });
     setPointsToRedeem(0);
     setAllocationFailed(false);
@@ -286,8 +322,12 @@ export function RecordPaymentModal({ open, onOpenChange, onSuccess, invoice }: R
                     value={paymentData.invoice_id} 
                     onValueChange={(value) => {
                       const selectedInv = availableInvoices.find(inv => inv.id === value);
+                      const rawBalance = Number(selectedInv?.balance_due || selectedInv?.total_amount || 0);
+                      const invCurrency = (selectedInv?.currency_code === 'USD' ? 'USD' : 'KES') as 'USD' | 'KES';
+                      const invRate = Number(selectedInv?.exchange_rate) || rate;
+                      const displayBalance = normalizeInvoiceAmount(rawBalance, invCurrency, invRate, invCurrency, rate);
                       handleInputChange('invoice_id', value);
-                      handleInputChange('amount', selectedInv?.balance_due || selectedInv?.total_amount || 0);
+                      handleInputChange('amount', displayBalance);
                       handleInputChange('customer_name', selectedInv?.customers?.name || '');
                     }}
                   >
@@ -300,7 +340,7 @@ export function RecordPaymentModal({ open, onOpenChange, onSuccess, invoice }: R
                           <div className="flex justify-between items-center w-full">
                             <span>{inv.invoice_number} - {inv.customers?.name}</span>
                             <span className="ml-2 text-sm text-muted-foreground">
-                              {formatCurrency(inv.balance_due || inv.total_amount || 0)}
+                              {formatCurrencyUtil(Number(inv.balance_due || inv.total_amount || 0), (inv.currency_code as 'KES' | 'USD') || 'KES')}
                             </span>
                           </div>
                         </SelectItem>
@@ -346,15 +386,15 @@ export function RecordPaymentModal({ open, onOpenChange, onSuccess, invoice }: R
                       <div className="grid grid-cols-2 gap-4">
                         <div>
                           <span className="text-muted-foreground text-sm">Total Amount:</span>
-                          <div className="font-bold text-lg">{formatCurrency(displayInvoice?.total_amount || 0)}</div>
+                          <div className="font-bold text-lg">{formatStored(displayInvoice?.total_amount || 0)}</div>
                         </div>
                         <div>
                           <span className="text-muted-foreground text-sm">Paid Amount:</span>
-                          <div className="font-bold text-lg text-success">{formatCurrency(displayInvoice?.paid_amount || 0)}</div>
+                          <div className="font-bold text-lg text-success">{formatStored(displayInvoice?.paid_amount || 0)}</div>
                         </div>
                         <div className="col-span-2">
                           <span className="text-muted-foreground text-sm">Balance Due:</span>
-                          <div className="font-bold text-xl text-destructive">{formatCurrency(displayInvoice?.balance_due || (displayInvoice?.total_amount || 0) - (displayInvoice?.paid_amount || 0))}</div>
+                          <div className="font-bold text-xl text-destructive">{formatStored(displayInvoice?.balance_due || (displayInvoice?.total_amount || 0) - (displayInvoice?.paid_amount || 0))}</div>
                         </div>
                       </div>
                     </div>
@@ -375,7 +415,7 @@ export function RecordPaymentModal({ open, onOpenChange, onSuccess, invoice }: R
             <CardContent className="space-y-4">
               {/* Payment Amount */}
               <div className="space-y-2">
-                <Label htmlFor="amount">Payment Amount (KES) *</Label>
+                <Label htmlFor="amount">Payment Amount ({invoiceCurrency}) *</Label>
                 <Input
                   id="amount"
                   type="number"
@@ -389,7 +429,7 @@ export function RecordPaymentModal({ open, onOpenChange, onSuccess, invoice }: R
                 />
                 <div className="text-xs text-muted-foreground">
                   {paymentData.invoice_id ? (
-                    <>Outstanding: {formatCurrency((() => {
+                    <>Outstanding: {formatStored((() => {
                       const selectedInv = invoice || availableInvoices.find(inv => inv.id === paymentData.invoice_id);
                       return selectedInv?.balance_due || (selectedInv?.total_amount || 0) - (selectedInv?.paid_amount || 0);
                     })())} • Use negative amounts for refunds/adjustments</>
@@ -413,7 +453,7 @@ export function RecordPaymentModal({ open, onOpenChange, onSuccess, invoice }: R
                     placeholder="0"
                   />
                   <p className="text-xs text-muted-foreground">
-                    Available: {availablePoints} points ({formatCurrency(availablePoints * kesPerPoint)}). Applied: {appliedPoints} points ({formatCurrency(pointsValue)}).
+                    Available: {availablePoints} points ({formatKes(availablePoints * kesPerPoint)}). Applied: {appliedPoints} points ({formatKes(pointsValue)}).
                   </p>
                   {pointsToRedeem > maxApplicablePoints && (
                     <p className="text-xs text-warning">
@@ -500,15 +540,17 @@ export function RecordPaymentModal({ open, onOpenChange, onSuccess, invoice }: R
                   <div className="space-y-1 text-sm">
                     <div className="flex justify-between">
                       <span>Payment Amount:</span>
-                      <span className="font-semibold">{formatCurrency(paymentData.amount)}</span>
+                      <span className="font-semibold">{formatEntered(paymentData.amount)}</span>
                     </div>
                     <div className="flex justify-between">
                       <span>Remaining Balance:</span>
                       <span className="font-semibold">
-                        {formatCurrency((() => {
+                        {formatEntered((() => {
                           const selectedInv = invoice || availableInvoices.find(inv => inv.id === paymentData.invoice_id);
-                          const balance = Number(selectedInv?.balance_due ?? (selectedInv?.total_amount || 0) - (selectedInv?.paid_amount || 0));
-                          return Math.max(0, balance - paymentData.amount - pointsValue);
+                          const balanceStored = Number(selectedInv?.balance_due ?? (selectedInv?.total_amount || 0) - (selectedInv?.paid_amount || 0));
+                          const balanceInDisplay = toDisplayCurrency(balanceStored);
+                          const pointsValueInInvoiceCurrency = invoiceCurrency === 'USD' ? (pointsValue / Math.max(invoiceRate, 0.000001)) : pointsValue;
+                          return Math.max(0, balanceInDisplay - (Number(paymentData.amount) || 0) - pointsValueInInvoiceCurrency);
                         })())}
                       </span>
                     </div>

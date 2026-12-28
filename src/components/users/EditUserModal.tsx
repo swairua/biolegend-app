@@ -17,7 +17,7 @@ import {
   SelectTrigger,
   SelectValue,
 } from '@/components/ui/select';
-import { Loader2, User, Phone, Building, MapPin } from 'lucide-react';
+import { Loader2, User, Phone, Building, MapPin, Lock } from 'lucide-react';
 import { UserProfile, UserRole, UserStatus } from '@/contexts/AuthContext';
 import { UpdateUserData } from '@/hooks/useUserManagement';
 
@@ -27,6 +27,7 @@ interface EditUserModalProps {
   user: UserProfile | null;
   onUpdateUser: (userId: string, userData: UpdateUserData) => Promise<{ success: boolean; error?: string }>;
   loading?: boolean;
+  showPasswordField?: boolean;
 }
 
 export function EditUserModal({
@@ -35,11 +36,13 @@ export function EditUserModal({
   user,
   onUpdateUser,
   loading = false,
+  showPasswordField = false,
 }: EditUserModalProps) {
   const [formData, setFormData] = useState<UpdateUserData>({
     full_name: '',
     role: 'user',
     status: 'active',
+    password: showPasswordField ? '' : undefined,
     phone: '',
     department: '',
     position: '',
@@ -138,7 +141,7 @@ export function EditUserModal({
 
   return (
     <Dialog open={open} onOpenChange={handleClose}>
-      <DialogContent className="sm:max-w-md">
+      <DialogContent className="w-[95vw] sm:max-w-lg max-h-[90vh] overflow-y-auto">
         <DialogHeader>
           <DialogTitle>Edit User</DialogTitle>
           <DialogDescription>
@@ -177,7 +180,7 @@ export function EditUserModal({
             </p>
           </div>
 
-          <div className="grid grid-cols-2 gap-4">
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
             <div className="space-y-2">
               <Label htmlFor="role">Role *</Label>
               <Select value={formData.role} onValueChange={handleRoleChange} disabled={loading}>
@@ -223,7 +226,7 @@ export function EditUserModal({
             </div>
           </div>
 
-          <div className="grid grid-cols-2 gap-4">
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
             <div className="space-y-2">
               <Label htmlFor="phone">Phone</Label>
               <div className="relative">
@@ -269,6 +272,26 @@ export function EditUserModal({
               />
             </div>
           </div>
+
+          {showPasswordField && (
+            <div className="space-y-2">
+              <Label htmlFor="password">New Password</Label>
+              <div className="relative">
+                <Lock className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
+                <Input
+                  id="password"
+                  type="password"
+                  placeholder="Enter new password"
+                  value={formData.password || ''}
+                  onChange={handleInputChange('password')}
+                  className="pl-10"
+                />
+                <p className="text-xs text-muted-foreground mt-2">
+                  Only admins can change passwords. Requires service_role key.
+                </p>
+              </div>
+            </div>
+          )}
 
           <DialogFooter>
             <Button

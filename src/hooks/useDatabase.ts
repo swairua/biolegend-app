@@ -976,7 +976,7 @@ export const useCreatePayment = () => {
           p_invoice_id: payment.invoice_id,
           p_payment_number: payment.payment_number,
           p_payment_date: payment.payment_date,
-          p_amount: payment.amount,
+          p_amount: (payment.currency_code === 'USD' ? (Number(payment.amount) || 0) * (Number(payment.exchange_rate) || 1) : (Number(payment.amount) || 0)),
           p_payment_method: payment.payment_method,
           p_reference_number: payment.reference_number || payment.payment_number,
           p_notes: payment.notes || null,
@@ -1011,6 +1011,11 @@ export const useCreatePayment = () => {
         throw new Error('Invalid invoice ID. Please select a valid invoice.');
       }
 
+      // Invoice balances are stored in KES. If payment is entered in USD, convert for allocation/balance math.
+      const amountForBalance = (paymentData.currency_code === 'USD')
+        ? (Number(paymentData.amount) || 0) * (Number(paymentData.exchange_rate) || 1)
+        : (Number(paymentData.amount) || 0);
+
       // Try using the database function first
       let { data, error } = await supabase.rpc('record_payment_with_allocation', {
         p_company_id: paymentData.company_id,
@@ -1018,7 +1023,7 @@ export const useCreatePayment = () => {
         p_invoice_id: paymentData.invoice_id,
         p_payment_number: paymentData.payment_number,
         p_payment_date: paymentData.payment_date,
-        p_amount: paymentData.amount,
+        p_amount: amountForBalance,
         p_payment_method: paymentData.payment_method,
         p_reference_number: paymentData.reference_number || paymentData.payment_number,
         p_notes: paymentData.notes || null
@@ -1036,7 +1041,7 @@ export const useCreatePayment = () => {
               p_invoice_id: paymentData.invoice_id,
               p_payment_number: paymentData.payment_number,
               p_payment_date: paymentData.payment_date,
-              p_amount: paymentData.amount,
+              p_amount: amountForBalance,
               p_payment_method: paymentData.payment_method,
               p_reference_number: paymentData.reference_number || paymentData.payment_number,
               p_notes: paymentData.notes || null
@@ -1061,7 +1066,7 @@ export const useCreatePayment = () => {
               p_invoice_id: paymentData.invoice_id,
               p_payment_number: paymentData.payment_number,
               p_payment_date: paymentData.payment_date,
-              p_amount: paymentData.amount,
+              p_amount: amountForBalance,
               p_payment_method: paymentData.payment_method,
               p_reference_number: paymentData.reference_number || paymentData.payment_number,
               p_notes: paymentData.notes || null
@@ -1109,7 +1114,7 @@ export const useCreatePayment = () => {
               .insert([{
                 payment_id: paymentResult.id,
                 invoice_id: invoice_id,
-                amount_allocated: paymentData.amount
+                amount_allocated: amountForBalance
               }]);
 
             allocationError = insertError;
@@ -1140,7 +1145,7 @@ export const useCreatePayment = () => {
           .single();
 
         if (!fetchError && invoice) {
-          const newPaidAmount = (invoice.paid_amount || 0) + paymentData.amount;
+          const newPaidAmount = (invoice.paid_amount || 0) + amountForBalance;
           const newBalanceDue = invoice.total_amount - newPaidAmount;
           let newStatus = invoice.status;
 
@@ -1170,7 +1175,7 @@ export const useCreatePayment = () => {
           success: true,
           payment_id: paymentResult.id,
           invoice_id: invoice_id,
-          amount_allocated: paymentData.amount,
+          amount_allocated: amountForBalance,
           fallback_used: true,
           allocation_failed: !!allocationError,
           allocation_error: allocationError ? JSON.stringify(allocationError) : null
@@ -1202,7 +1207,7 @@ export const useCreatePayment = () => {
           } else {
             const { error: insertError } = await supabase
               .from('payment_allocations')
-              .insert([{ payment_id: paymentResult.id, invoice_id: invoice_id, amount_allocated: paymentData.amount }]);
+              .insert([{ payment_id: paymentResult.id, invoice_id: invoice_id, amount_allocated: amountForBalance }]);
             allocationError = insertError;
           }
         } catch (err) {
@@ -1216,7 +1221,7 @@ export const useCreatePayment = () => {
           .single();
 
         if (!fetchError && invoice) {
-          const newPaidAmount = (invoice.paid_amount || 0) + paymentData.amount;
+          const newPaidAmount = (invoice.paid_amount || 0) + amountForBalance;
           const newBalanceDue = invoice.total_amount - newPaidAmount;
           let newStatus = invoice.status;
           if (newBalanceDue <= 0) newStatus = 'paid';
@@ -1236,7 +1241,7 @@ export const useCreatePayment = () => {
           success: true,
           payment_id: paymentResult.id,
           invoice_id: invoice_id,
-          amount_allocated: paymentData.amount,
+          amount_allocated: amountForBalance,
           fallback_used: true,
           allocation_failed: !!allocationError,
           allocation_error: allocationError ? JSON.stringify(allocationError) : null
@@ -1270,7 +1275,7 @@ export const useCreatePayment = () => {
             } else {
               const { error: insertError } = await supabase
                 .from('payment_allocations')
-                .insert([{ payment_id: paymentResult.id, invoice_id: invoice_id, amount_allocated: paymentData.amount }]);
+                .insert([{ payment_id: paymentResult.id, invoice_id: invoice_id, amount_allocated: amountForBalance }]);
               allocationError = insertError;
             }
           } catch (err) {
@@ -1284,7 +1289,7 @@ export const useCreatePayment = () => {
             .single();
 
           if (!fetchError && invoice) {
-            const newPaidAmount = (invoice.paid_amount || 0) + paymentData.amount;
+            const newPaidAmount = (invoice.paid_amount || 0) + amountForBalance;
             const newBalanceDue = invoice.total_amount - newPaidAmount;
             let newStatus = invoice.status;
             if (newBalanceDue <= 0) newStatus = 'paid';
@@ -1304,7 +1309,7 @@ export const useCreatePayment = () => {
             success: true,
             payment_id: paymentResult.id,
             invoice_id: invoice_id,
-            amount_allocated: paymentData.amount,
+            amount_allocated: amountForBalance,
             fallback_used: true,
             allocation_failed: !!allocationError,
             allocation_error: allocationError ? JSON.stringify(allocationError) : null
@@ -1345,6 +1350,71 @@ export const useDeletePayment = () => {
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ['payments'] });
       queryClient.invalidateQueries({ queryKey: ['invoices'] });
+    },
+  });
+};
+
+export const useUpdatePayment = () => {
+  const queryClient = useQueryClient();
+
+  return useMutation({
+    mutationFn: async ({ id, oldAmount, ...updates }: Partial<Payment> & { id: string; oldAmount?: number }) => {
+      // Fetch allocations so we can adjust invoice balances if amount changed
+      const { data: allocations } = await supabase
+        .from('payment_allocations')
+        .select('id, invoice_id, amount_allocated')
+        .eq('payment_id', id);
+
+      const { data, error } = await supabase
+        .from('payments')
+        .update(updates)
+        .eq('id', id)
+        .select()
+        .single();
+
+      if (error) throw error;
+
+      // If amount changed, adjust allocation(s) and invoice balances (single-allocation common case)
+      const newAmount = typeof updates.amount === 'number' ? updates.amount : undefined;
+      const prevAmount = typeof oldAmount === 'number' ? oldAmount : undefined;
+      if (newAmount !== undefined && prevAmount !== undefined && newAmount !== prevAmount && allocations && allocations.length > 0) {
+        const delta = newAmount - prevAmount;
+        // Adjust first allocation by full delta (common case: 1 allocation). For multiple, scale proportionally.
+        const totalAllocated = allocations.reduce((s, a) => s + Number(a.amount_allocated || 0), 0) || 1;
+        for (const alloc of allocations) {
+          const share = allocations.length === 1 ? 1 : (Number(alloc.amount_allocated || 0) / totalAllocated);
+          const allocDelta = allocations.length === 1 ? delta : delta * share;
+          const newAlloc = Number(alloc.amount_allocated || 0) + allocDelta;
+          await supabase.from('payment_allocations').update({ amount_allocated: newAlloc }).eq('id', alloc.id);
+
+          // Update invoice balance
+          const { data: inv } = await supabase
+            .from('invoices')
+            .select('id,total_amount,paid_amount,balance_due,status')
+            .eq('id', alloc.invoice_id)
+            .single();
+          if (inv) {
+            const newPaid = Number(inv.paid_amount || 0) + allocDelta;
+            const total = Number(inv.total_amount || 0);
+            const newBalance = total - newPaid;
+            const newStatus = newBalance <= 0 ? 'paid' : newPaid > 0 ? 'partial' : 'draft';
+            await supabase.from('invoices').update({
+              paid_amount: newPaid,
+              balance_due: newBalance,
+              status: newStatus,
+              updated_at: new Date().toISOString(),
+            }).eq('id', inv.id);
+          }
+        }
+      }
+
+      return data;
+    },
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ['payments'] });
+      queryClient.invalidateQueries({ queryKey: ['invoices'] });
+      queryClient.invalidateQueries({ queryKey: ['invoices_fixed'] });
+      queryClient.invalidateQueries({ queryKey: ['customer_invoices'] });
     },
   });
 };

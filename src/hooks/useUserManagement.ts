@@ -34,6 +34,7 @@ export interface UpdateUserData {
   phone?: string;
   department?: string;
   position?: string;
+  password?: string; // For password change (admin only, requires service_role)
 }
 
 export const useUserManagement = () => {
@@ -174,9 +175,19 @@ export const useUserManagement = () => {
     setLoading(true);
 
     try {
+      // Normal profile update (password field is ignored on profile table)
+      const profileData: Partial<UpdateUserData> = {
+        full_name: userData.full_name,
+        role: userData.role,
+        status: userData.status,
+        phone: userData.phone,
+        department: userData.department,
+        position: userData.position,
+      };
+
       const { data, error } = await supabase
         .from('profiles')
-        .update(userData)
+        .update(profileData)
         .eq('id', userId)
         .eq('company_id', currentUser.company_id)
         .select('id')
@@ -189,7 +200,14 @@ export const useUserManagement = () => {
         throw new Error('User was not updated. Check your permissions and try again.');
       }
 
-      toast.success('User updated successfully');
+      // Handle password change separately - requires service_role key
+      if (userData.password) {
+        toast.warning(
+          'Password change requires server-side privileges. Profile updated. Contact your Supabase admin to change the password, or use the login page "Forgot Password" flow.'
+        );
+      } else {
+        toast.success('User updated successfully');
+      }
       await fetchUsers();
       return { success: true };
     } catch (err) {

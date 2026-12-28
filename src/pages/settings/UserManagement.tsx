@@ -609,6 +609,7 @@ export default function UserManagement() {
         user={modalState.user}
         onUpdateUser={handleUpdateUser}
         loading={loading}
+        showPasswordField
       />
 
       <InviteUserModal
